@@ -122,8 +122,10 @@
       ansible.builtin.package:
         name: authselect
         state: present
+      register: prelim_authselect_install
 
     - name: "Check authselect profile is selected | Check current profile"
+      when: not (ansible_check_mode and prelim_authselect_install is changed)
       ansible.builtin.command: authselect list
       changed_when: false
       check_mode: false
@@ -230,8 +232,7 @@
     - create_benchmark_facts
     - (post_audit_summary is defined) or
       (ansible_facts['local']['compliance_facts']['lockdown_audit_details']['audit_summary'] is undefined and post_audit_summary is undefined)
-  tags:
-    - benchmark
+  tags: benchmark
   block:
     - name: Create ansible facts directory if audit facts not present
       ansible.builtin.file:
@@ -239,7 +240,7 @@
         state: directory
         owner: root
         group: root
-        mode: 'u=rwx,go=rx'
+        mode: 'go-w'
 
     - name: Create ansible facts file and levels applied if audit facts not present
       ansible.builtin.template:
@@ -247,7 +248,7 @@
         dest: "{{ ansible_facts_path }}/compliance_facts.fact"
         owner: root
         group: root
-        mode: 'u-x,go=r'
+        mode: 'u-x,go-wx'
 
 - name: Fetch audit files
   when:

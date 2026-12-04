@@ -34,6 +34,8 @@
       ansible.builtin.file:
         path: "{{ item.path }}"
         mode: 'u-x,g-wx,o-rwx'
+      failed_when: discovered_auditd_logfiles_mode_set.state not in ['file', 'link', 'absent']
+      register: discovered_auditd_logfiles_mode_set
       loop: "{{ discovered_auditd_logfiles_mode.files }}"
 
 - name: "6.2.4.3 | PATCH | Ensure audit log files owner is configured"
@@ -56,6 +58,8 @@
       ansible.builtin.file:
         path: "{{ item.path }}"
         owner: root
+      failed_when: discovered_auditd_logfiles_owner_set.state not in ['file', 'link', 'absent']
+      register: discovered_auditd_logfiles_owner_set
       loop: "{{ discovered_auditd_logfiles_owner.files }}"
 
 - name: "6.2.4.4 | PATCH | Ensure audit log files group owner is configured"
@@ -75,7 +79,7 @@
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
       changed_when: false
-      failed_when: false
+      failed_when: discovered_auditd_log_group.rc not in [ 0, 1 ]
       check_mode: false
       register: discovered_auditd_log_group
 
@@ -98,6 +102,8 @@
       ansible.builtin.file:
         path: "{{ item.path }}"
         group: root
+      failed_when: discovered_auditd_logfiles_group_set.state not in ['file', 'link', 'absent']
+      register: discovered_auditd_logfiles_group_set
       loop: "{{ discovered_auditd_logfiles_group.files }}"
 
 - name: "6.2.4.5 | PATCH | Ensure audit configuration files mode is configured"

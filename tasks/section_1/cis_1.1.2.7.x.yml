@@ -24,7 +24,7 @@
       ansible.builtin.debug:
         msg: "Warning!! {{ required_mount }} is not mounted on a separate partition"
 
-    - name: "1.1.2.7.1 | AUDIT | Ensure separate partition exists for /var/log/audit | Present"
+    - name: "1.1.2.7.1 | AUDIT | Ensure separate partition exists for /var/log/audit | Absent | warning count"
       when: discovered_var_log_audit_mount.rc == 1
       ansible.builtin.import_tasks:
         file: warning_facts.yml
@@ -43,14 +43,14 @@
     - rule_1.1.2.7.2
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
-  vars:
-    mount_point: "/var/log/audit"
-    required_option: nodev
   notify: &mount_option_notify
     - "Remount {{ mount_point }}"
   ansible.builtin.set_fact: &mount_option_set_fact
     prelim_mount_point_fs_and_options: |
       {{ prelim_mount_point_fs_and_options | combine({mount_point: {'options': (prelim_mount_point_fs_and_options[mount_point]['options'] + [required_option])}}, recursive=True) }}
+  vars:
+    mount_point: "/var/log/audit"
+    required_option: nodev
   changed_when: &mount_option_changed_when
     - required_option not in prelim_mount_point_fs_and_options[mount_point]['original_options']
 
@@ -66,12 +66,12 @@
     - rule_1.1.2.7.3
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
-  vars:
-    mount_point: "/var/log/audit"
-    required_option: nosuid
   notify: *mount_option_notify
   ansible.builtin.set_fact:
     <<: *mount_option_set_fact
+  vars:
+    mount_point: "/var/log/audit"
+    required_option: nosuid
   changed_when: *mount_option_changed_when
 
 - name: "1.1.2.7.4 | PATCH | Ensure noexec option set on /var/log/audit partition"
@@ -86,10 +86,10 @@
     - rule_1.1.2.7.4
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
-  vars:
-    mount_point: "/var/log/audit"
-    required_option: noexec
   notify: *mount_option_notify
   ansible.builtin.set_fact:
     <<: *mount_option_set_fact
+  vars:
+    mount_point: "/var/log/audit"
+    required_option: noexec
   changed_when: *mount_option_changed_when

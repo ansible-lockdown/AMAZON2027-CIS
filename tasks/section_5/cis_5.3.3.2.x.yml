@@ -10,14 +10,14 @@
     - NIST800-53R5_IA-5
     - pam
   block:
-    - name: "5.3.3.2.1 | PATCH | Ensure password number of changed characters is configured | Remove difok from conf files except expected file"
+    - name: "5.3.3.2.1 | PATCH | Ensure password number of changed characters is configured | Comment out difok in conf files except expected file"
       when:
         - item != '/' ~ amzn2027cis_passwd_difok_file
         - amzn2027cis_disruption_high
-      ansible.builtin.lineinfile:
+      ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^\s*difok\s*='
-        state: absent
+        regexp: '^([ \t]*difok[ \t]*=.*)$'
+        replace: '# \1'
       loop: "{{ ['/etc/security/pwquality.conf'] + (prelim_pam_pwquality_confs.files | default([]) | map(attribute='path') | list) }}"
 
     - name: "5.3.3.2.1 | PATCH | Ensure password number of changed characters is configured | Ensure difok file exists"
@@ -30,7 +30,7 @@
 
     - name: "5.3.3.2.1 | PATCH | Ensure password number of changed characters is configured | Remove difok from pam files Not AuthSelect"
       when:
-        - not amzn2027cis_allow_authselect_updates
+        - not discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
@@ -42,10 +42,10 @@
 
     - name: "5.3.3.2.1 | PATCH | Ensure password number of changed characters is configured | Remove difok from pam files AuthSelect"
       when:
-        - amzn2027cis_allow_authselect_updates
+        - discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_pwquality\.so\b.*?)\s+difok\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
@@ -63,14 +63,14 @@
     - NIST800-53R5_IA-5
     - pam
   block:
-    - name: "5.3.3.2.2 | PATCH | Ensure password length is configured | Remove minlen from conf files except expected file"
+    - name: "5.3.3.2.2 | PATCH | Ensure password length is configured | Comment out minlen in conf files except expected file"
       when:
         - item != '/' ~ amzn2027cis_passwd_minlen_file
         - amzn2027cis_disruption_high
-      ansible.builtin.lineinfile:
+      ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^\s*minlen\s*='
-        state: absent
+        regexp: '^([ \t]*minlen[ \t]*=.*)$'
+        replace: '# \1'
       loop: "{{ ['/etc/security/pwquality.conf'] + (prelim_pam_pwquality_confs.files | default([]) | map(attribute='path') | list) }}"
 
     - name: "5.3.3.2.2 | PATCH | Ensure password length is configured | Ensure minlen file exists"
@@ -83,7 +83,7 @@
 
     - name: "5.3.3.2.2 | PATCH | Ensure password length is configured | Remove minlen from pam files NOT AuthSelect"
       when:
-        - not amzn2027cis_allow_authselect_updates
+        - not discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
@@ -95,10 +95,10 @@
 
     - name: "5.3.3.2.2 | PATCH | Ensure password length is configured | Remove minlen from pam files AuthSelect"
       when:
-        - amzn2027cis_allow_authselect_updates
+        - discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_pwquality\.so\b.*?)\s+minlen\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
@@ -116,14 +116,14 @@
     - NIST800-53R5_IA-5
     - pam
   block:
-    - name: "5.3.3.2.3 | PATCH | Ensure password complexity is configured | Remove pwd complex settings from conf files except expected file"
+    - name: "5.3.3.2.3 | PATCH | Ensure password complexity is configured | Comment out pwd complex settings in conf files except expected file"
       when:
         - item != '/' ~ amzn2027cis_passwd_complex_file
         - amzn2027cis_disruption_high
-      ansible.builtin.lineinfile:
+      ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^\s*(minclass|[dulo]credit)\s*='
-        state: absent
+        regexp: '^([ \t]*(minclass|[dulo]credit)[ \t]*=.*)$'
+        replace: '# \1'
       loop: "{{ ['/etc/security/pwquality.conf'] + (prelim_pam_pwquality_confs.files | default([]) | map(attribute='path') | list) }}"
 
     - name: "5.3.3.2.3 | PATCH | Ensure password complexity is configured | Ensure complexity file exists"
@@ -136,7 +136,7 @@
 
     - name: "5.3.3.2.3 | PATCH | Ensure password complexity is configured | Remove complexity from pam files NOT AuthSelect"
       when:
-        - not amzn2027cis_allow_authselect_updates
+        - not discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
@@ -148,10 +148,10 @@
 
     - name: "5.3.3.2.3 | PATCH | Ensure password complexity is configured | Remove complexity from pam files AuthSelect"
       when:
-        - amzn2027cis_allow_authselect_updates
+        - discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_pwquality\.so\b.*?)\s+(?:minclass|[dulo]credit)\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
@@ -169,12 +169,12 @@
     - NIST800-53R5_IA-5
     - pam
   block:
-    - name: "5.3.3.2.4 | PATCH | Ensure password same consecutive characters is configured | Remove maxrepeat settings from conf files except expected file"
+    - name: "5.3.3.2.4 | PATCH | Ensure password same consecutive characters is configured | Comment out maxrepeat settings in conf files except expected file"
       when: item != '/' ~ amzn2027cis_passwd_maxrepeat_file
-      ansible.builtin.lineinfile:
+      ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^\s*maxrepeat\s*='
-        state: absent
+        regexp: '^([ \t]*maxrepeat[ \t]*=.*)$'
+        replace: '# \1'
       loop: "{{ ['/etc/security/pwquality.conf'] + (prelim_pam_pwquality_confs.files | default([]) | map(attribute='path') | list) }}"
 
     - name: "5.3.3.2.4 | PATCH | Ensure password same consecutive characters is configured | Ensure maxrepeat file exists"
@@ -187,7 +187,7 @@
 
     - name: "5.3.3.2.4 | PATCH | Ensure password same consecutive characters is configured | Remove maxrepeat from pam files NOT AuthSelect"
       when:
-        - not amzn2027cis_allow_authselect_updates
+        - not discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
@@ -199,10 +199,10 @@
 
     - name: "5.3.3.2.4 | PATCH | Ensure password same consecutive characters is configured | Remove maxrepeat from pam files AuthSelect"
       when:
-        - amzn2027cis_allow_authselect_updates
+        - discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_pwquality\.so\b.*?)\s+maxrepeat\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
@@ -220,14 +220,14 @@
     - NIST800-53R5_IA-5
     - pam
   block:
-    - name: "5.3.3.2.5 | PATCH | Ensure password maximum sequential characters is configured | Remove maxsequence settings from conf files except expected file"
+    - name: "5.3.3.2.5 | PATCH | Ensure password maximum sequential characters is configured | Comment out maxsequence settings in conf files except expected file"
       when:
         - item != '/' ~ amzn2027cis_passwd_maxsequence_file
         - amzn2027cis_disruption_high
-      ansible.builtin.lineinfile:
+      ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^\s*maxsequence\s*='
-        state: absent
+        regexp: '^([ \t]*maxsequence[ \t]*=.*)$'
+        replace: '# \1'
       loop: "{{ ['/etc/security/pwquality.conf'] + (prelim_pam_pwquality_confs.files | default([]) | map(attribute='path') | list) }}"
 
     - name: "5.3.3.2.5 | PATCH | Ensure password maximum sequential characters is configured | Ensure maxsequence file exists"
@@ -240,7 +240,7 @@
 
     - name: "5.3.3.2.5 | PATCH | Ensure password maximum sequential characters is configured | Remove maxsequence from pam files NOT AuthSelect"
       when:
-        - not amzn2027cis_allow_authselect_updates
+        - not discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
@@ -252,10 +252,10 @@
 
     - name: "5.3.3.2.5 | PATCH | Ensure password maximum sequential characters is configured | Remove maxsequence from pam files AuthSelect"
       when:
-        - amzn2027cis_allow_authselect_updates
+        - discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_pwquality\.so\b.*?)\s+maxsequence\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
@@ -273,12 +273,12 @@
     - NIST800-53R5_IA-5
     - pam
   block:
-    - name: "5.3.3.2.6 | PATCH | Ensure password dictionary check is enabled | Remove dictcheck settings from conf files except expected file"
+    - name: "5.3.3.2.6 | PATCH | Ensure password dictionary check is enabled | Comment out dictcheck settings in conf files except expected file"
       when: item != '/' ~ amzn2027cis_passwd_dictcheck_file
-      ansible.builtin.lineinfile:
+      ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^\s*dictcheck\s*='
-        state: absent
+        regexp: '^([ \t]*dictcheck[ \t]*=.*)$'
+        replace: '# \1'
       loop: "{{ ['/etc/security/pwquality.conf'] + (prelim_pam_pwquality_confs.files | default([]) | map(attribute='path') | list) }}"
 
     - name: "5.3.3.2.6 | PATCH | Ensure password dictionary check is enabled | Ensure dictcheck file exists"
@@ -291,7 +291,7 @@
 
     - name: "5.3.3.2.6 | PATCH | Ensure password dictionary check is enabled | Remove dictcheck from pam files NOT AuthSelect"
       when:
-        - not amzn2027cis_allow_authselect_updates
+        - not discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
@@ -303,10 +303,10 @@
 
     - name: "5.3.3.2.6 | PATCH | Ensure password dictionary check is enabled | Remove dictcheck from pam files AuthSelect"
       when:
-        - amzn2027cis_allow_authselect_updates
+        - discovered_pam_authselect_custom
         - amzn2027cis_disruption_high
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_pwquality\.so\b.*?)\s+dictcheck\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
