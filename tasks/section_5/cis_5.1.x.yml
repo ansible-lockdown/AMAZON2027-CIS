@@ -1,5 +1,24 @@
 ---
 
+- name: "5.1.x | AUDIT | Find sshd_config.d conf files"
+  tags: always
+  ansible.builtin.find:
+    paths: /etc/ssh/sshd_config.d
+    patterns: '*.conf'
+    file_type: file
+  register: discovered_sshd_conf_d_files
+
+- name: "5.1.x | AUDIT | Check the sshd configuration file the role writes exists"
+  tags: always
+  ansible.builtin.stat:
+    path: "{{ amzn2027cis_sshd_config_file }}"
+  register: discovered_sshd_config_file
+
+- name: "5.1.x | AUDIT | Set the sshd configuration files to check"
+  tags: always
+  ansible.builtin.set_fact:
+    discovered_sshd_config_files: "{{ (([amzn2027cis_sshd_config_file] if discovered_sshd_config_file.stat.exists else []) + ['/etc/ssh/sshd_config'] + discovered_sshd_conf_d_files.files | map(attribute='path') | list) | unique | reject('equalto', '/etc/ssh/sshd_config.d/01-permitrootlogin.conf' if amzn2027cis_rule_5_1_21 else '') | list }}"
+
 - name: "5.1.1 | PATCH | Ensure access to /etc/ssh/sshd_config is configured"
   when: amzn2027cis_rule_5_1_1
   tags:
@@ -18,13 +37,6 @@
         owner: root
         group: root
         mode: 'u-x,go-rwx'
-
-    - name: "5.1.1 | AUDIT | Ensure access to /etc/ssh/sshd_config is configured | Find sshd_config.d conf files"
-      ansible.builtin.find:
-        paths: /etc/ssh/sshd_config.d
-        patterns: '*.conf'
-        file_type: file
-      register: discovered_sshd_conf_d_files
 
     - name: "5.1.1 | PATCH | Ensure access to /etc/ssh/sshd_config is configured | sshd_config.d conf files"
       ansible.builtin.file:
@@ -203,7 +215,9 @@
     - NIST800-53R5_MP-2
   block:
     - name: "5.1.8 | PATCH | Ensure sshd access is configured | Add line to sshd_config for allowusers"
-      when: "amzn2027cis_sshd_allowusers | length > 0"
+      when:
+        - "amzn2027cis_sshd_allowusers | length > 0"
+        - discovered_sshd_config_file.stat.exists
       ansible.builtin.lineinfile:
         path: "{{ amzn2027cis_sshd_config_file }}"
         regexp: "^AllowUsers"
@@ -214,7 +228,9 @@
       notify: Restart sshd
 
     - name: "5.1.8 | PATCH | Ensure sshd access is configured | Add line to sshd_config for allowgroups"
-      when: "amzn2027cis_sshd_allowgroups | length > 0"
+      when:
+        - "amzn2027cis_sshd_allowgroups | length > 0"
+        - discovered_sshd_config_file.stat.exists
       ansible.builtin.lineinfile:
         path: "{{ amzn2027cis_sshd_config_file }}"
         regexp: "^AllowGroups"
@@ -225,7 +241,9 @@
       notify: Restart sshd
 
     - name: "5.1.8 | PATCH | Ensure sshd access is configured | Add line to sshd_config for denyusers"
-      when: "amzn2027cis_sshd_denyusers | length > 0"
+      when:
+        - "amzn2027cis_sshd_denyusers | length > 0"
+        - discovered_sshd_config_file.stat.exists
       ansible.builtin.lineinfile:
         path: "{{ amzn2027cis_sshd_config_file }}"
         regexp: "^DenyUsers"
@@ -236,7 +254,9 @@
       notify: Restart sshd
 
     - name: "5.1.8 | PATCH | Ensure sshd access is configured | Add line to sshd_config for denygroups"
-      when: "amzn2027cis_sshd_denygroups | length > 0"
+      when:
+        - "amzn2027cis_sshd_denygroups | length > 0"
+        - discovered_sshd_config_file.stat.exists
       ansible.builtin.lineinfile:
         path: "{{ amzn2027cis_sshd_config_file }}"
         regexp: "^DenyGroups"
@@ -259,14 +279,28 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*Banner\s'
-    line: 'Banner /etc/issue.net'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.9 | PATCH | Ensure sshd Banner is configured | Comment out other global Banner entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*Banner(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*/etc/issue\.net[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.9 | PATCH | Ensure sshd Banner is configured | Set Banner above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*Banner(?:[ \t]+|[ \t]*=[ \t]*)/etc/issue\.net[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nBanner /etc/issue.net\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured"
   when: amzn2027cis_rule_5_1_10
@@ -282,23 +316,47 @@
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
   block:
-    - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Add line in sshd_config for ClientAliveInterval"
-      ansible.builtin.lineinfile:
+    - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Comment out other global ClientAliveInterval entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*ClientAliveInterval(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_sshd_clientaliveinterval | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Set ClientAliveInterval above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
         path: "{{ amzn2027cis_sshd_config_file }}"
-        regexp: '^ClientAliveInterval'
-        line: "ClientAliveInterval {{ amzn2027cis_sshd_clientaliveinterval }}"
-        insertbefore: '(?i)^\s*(Include|Match)\s'
-        firstmatch: true
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*ClientAliveInterval(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_sshd_clientaliveinterval | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nClientAliveInterval {{ amzn2027cis_sshd_clientaliveinterval }}\n'
         validate: sshd -t -f %s
       notify: Restart sshd
 
-    - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Ensure SSH ClientAliveCountMax set to <= 3"
-      ansible.builtin.lineinfile:
+    - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Comment out other global ClientAliveCountMax entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*ClientAliveCountMax(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_sshd_clientalivecountmax | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.10 | PATCH | Ensure sshd ClientAliveInterval and ClientAliveCountMax are configured | Set ClientAliveCountMax above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
         path: "{{ amzn2027cis_sshd_config_file }}"
-        regexp: '^ClientAliveCountMax'
-        line: "ClientAliveCountMax {{ amzn2027cis_sshd_clientalivecountmax }}"
-        insertbefore: '(?i)^\s*(Include|Match)\s'
-        firstmatch: true
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*ClientAliveCountMax(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_sshd_clientalivecountmax | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nClientAliveCountMax {{ amzn2027cis_sshd_clientalivecountmax }}\n'
         validate: sshd -t -f %s
       notify: Restart sshd
 
@@ -312,18 +370,30 @@
     - rule_5.1.11
     - NIST800-53R5_CM-7
   block:
-    - name: "5.1.11 | PATCH | Ensure sshd DisableForwarding is enabled | config file"
-      ansible.builtin.lineinfile:
+    - name: "5.1.11 | PATCH | Ensure sshd DisableForwarding is enabled | Comment out other global DisableForwarding entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*DisableForwarding(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*yes[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.11 | PATCH | Ensure sshd DisableForwarding is enabled | Set DisableForwarding above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
         path: "{{ amzn2027cis_sshd_config_file }}"
-        regexp: '(?i)^\s*DisableForwarding\s'
-        line: 'DisableForwarding yes'
-        insertbefore: '(?i)^\s*(Include|Match)\s'
-        firstmatch: true
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*DisableForwarding(?:[ \t]+|[ \t]*=[ \t]*)yes[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nDisableForwarding yes\n'
         validate: sshd -t -f %s
       notify: Restart sshd
 
     - name: "5.1.11 | PATCH | Ensure sshd DisableForwarding is enabled | override"
-      when: prelim_sshd_50_redhat_file.stat.exists
+      when: "'/etc/ssh/sshd_config.d/50-redhat.conf' in discovered_sshd_conf_d_files.files | map(attribute='path') | list"
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config.d/50-redhat.conf
         regexp: (?i)^(#|)\s*X11Forwarding
@@ -341,22 +411,25 @@
     - NIST800-53R5_CM-6
     - rule_5.1.12
   block:
-    - name: "5.1.12 | PATCH | Ensure sshd GSSAPIAuthentication is disabled | redhat file"
-      when: prelim_sshd_50_redhat_file.stat.exists
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config.d/50-redhat.conf
-        regexp: (?i)^(#|)\s*GSSAPIAuthentication
-        line: GSSAPIAuthentication no
+    - name: "5.1.12 | PATCH | Ensure sshd GSSAPIAuthentication is disabled | Comment out other global GSSAPIAuthentication entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*GSSAPIAuthentication(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*no[ \t]*$).*)$'
+        replace: '# \1'
         validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
       notify: Restart sshd
 
-    - name: "5.1.12 | PATCH | Ensure sshd GSSAPIAuthentication is disabled | ssh config"
-      ansible.builtin.lineinfile:
+    - name: "5.1.12 | PATCH | Ensure sshd GSSAPIAuthentication is disabled | Set GSSAPIAuthentication above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
         path: "{{ amzn2027cis_sshd_config_file }}"
-        regexp: '(?i)^\s*GSSAPIAuthentication\s'
-        line: GSSAPIAuthentication no
-        insertbefore: '(?i)^\s*(Include|Match)\s'
-        firstmatch: true
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*GSSAPIAuthentication(?:[ \t]+|[ \t]*=[ \t]*)no[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nGSSAPIAuthentication no\n'
         validate: sshd -t -f %s
       notify: Restart sshd
 
@@ -369,14 +442,28 @@
     - sshd
     - NIST800-53R5_CM-6
     - rule_5.1.13
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*HostbasedAuthentication\s'
-    line: 'HostbasedAuthentication no'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.13 | PATCH | Ensure sshd HostbasedAuthentication is disabled | Comment out other global HostbasedAuthentication entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*HostbasedAuthentication(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*no[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.13 | PATCH | Ensure sshd HostbasedAuthentication is disabled | Set HostbasedAuthentication above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*HostbasedAuthentication(?:[ \t]+|[ \t]*=[ \t]*)no[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nHostbasedAuthentication no\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.14 | PATCH | Ensure sshd IgnoreRhosts is enabled"
   when: amzn2027cis_rule_5_1_14
@@ -391,14 +478,28 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*IgnoreRhosts\s'
-    line: 'IgnoreRhosts yes'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.14 | PATCH | Ensure sshd IgnoreRhosts is enabled | Comment out other global IgnoreRhosts entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*IgnoreRhosts(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*yes[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.14 | PATCH | Ensure sshd IgnoreRhosts is enabled | Set IgnoreRhosts above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*IgnoreRhosts(?:[ \t]+|[ \t]*=[ \t]*)yes[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nIgnoreRhosts yes\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.15 | PATCH | Ensure sshd LoginGraceTime is configured"
   when: amzn2027cis_rule_5_1_15
@@ -409,14 +510,28 @@
     - sshd
     - rule_5.1.15
     - NIST800-53R5_CM-6
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*LoginGraceTime\s'
-    line: "LoginGraceTime {{ amzn2027cis_sshd_logingracetime }}"
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.15 | PATCH | Ensure sshd LoginGraceTime is configured | Comment out other global LoginGraceTime entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*LoginGraceTime(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_sshd_logingracetime | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.15 | PATCH | Ensure sshd LoginGraceTime is configured | Set LoginGraceTime above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*LoginGraceTime(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_sshd_logingracetime | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nLoginGraceTime {{ amzn2027cis_sshd_logingracetime }}\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.16 | PATCH | Ensure sshd LogLevel is configured"
   when: amzn2027cis_rule_5_1_16
@@ -429,14 +544,28 @@
     - NIST800-53R5_AU-3
     - NIST800-53R5_AU-12
     - NIST800-53R5_SI-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*LogLevel\s'
-    line: 'LogLevel {{ amzn2027cis_ssh_loglevel }}'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.16 | PATCH | Ensure sshd LogLevel is configured | Comment out other global LogLevel entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*LogLevel(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_ssh_loglevel | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.16 | PATCH | Ensure sshd LogLevel is configured | Set LogLevel above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*LogLevel(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_ssh_loglevel | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nLogLevel {{ amzn2027cis_ssh_loglevel }}\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.17 | PATCH | Ensure sshd MaxAuthTries is configured"
   when: amzn2027cis_rule_5_1_17
@@ -447,14 +576,28 @@
     - sshd
     - rule_5.1.17
     - NIST800-53R5_AU-3
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*MaxAuthTries\s'
-    line: 'MaxAuthTries {{ amzn2027cis_ssh_maxauthtries }}'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.17 | PATCH | Ensure sshd MaxAuthTries is configured | Comment out other global MaxAuthTries entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*MaxAuthTries(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_ssh_maxauthtries | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.17 | PATCH | Ensure sshd MaxAuthTries is configured | Set MaxAuthTries above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*MaxAuthTries(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_ssh_maxauthtries | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nMaxAuthTries {{ amzn2027cis_ssh_maxauthtries }}\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.18 | PATCH | Ensure sshd MaxStartups is configured"
   when: amzn2027cis_rule_5_1_18
@@ -469,14 +612,28 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*MaxStartups\s'
-    line: 'MaxStartups {{ amzn2027cis_ssh_maxstartups }}'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.18 | PATCH | Ensure sshd MaxStartups is configured | Comment out other global MaxStartups entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*MaxStartups(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_ssh_maxstartups | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.18 | PATCH | Ensure sshd MaxStartups is configured | Set MaxStartups above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*MaxStartups(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_ssh_maxstartups | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nMaxStartups {{ amzn2027cis_ssh_maxstartups }}\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.19 | PATCH | Ensure sshd MaxSessions is configured"
   when: amzn2027cis_rule_5_1_19
@@ -491,14 +648,28 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*MaxSessions\s'
-    line: 'MaxSessions {{ amzn2027cis_ssh_maxsessions }}'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.19 | PATCH | Ensure sshd MaxSessions is configured | Comment out other global MaxSessions entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*MaxSessions(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*{{ amzn2027cis_ssh_maxsessions | string | regex_escape }}[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.19 | PATCH | Ensure sshd MaxSessions is configured | Set MaxSessions above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*MaxSessions(?:[ \t]+|[ \t]*=[ \t]*){{ amzn2027cis_ssh_maxsessions | string | regex_escape }}[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nMaxSessions {{ amzn2027cis_ssh_maxsessions }}\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.20 | PATCH | Ensure sshd PermitEmptyPasswords is disabled"
   when: amzn2027cis_rule_5_1_20
@@ -513,14 +684,28 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*PermitEmptyPasswords\s'
-    line: 'PermitEmptyPasswords no'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.20 | PATCH | Ensure sshd PermitEmptyPasswords is disabled | Comment out other global PermitEmptyPasswords entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*PermitEmptyPasswords(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*no[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.20 | PATCH | Ensure sshd PermitEmptyPasswords is disabled | Set PermitEmptyPasswords above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*PermitEmptyPasswords(?:[ \t]+|[ \t]*=[ \t]*)no[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nPermitEmptyPasswords no\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.21 | PATCH | Ensure sshd PermitRootLogin is disabled"
   when: amzn2027cis_rule_5_1_21
@@ -532,13 +717,25 @@
     - rule_5.1.21
     - NIST800-53R5_AC-6
   block:
-    - name: "5.1.21 | PATCH | Ensure sshd PermitRootLogin is disabled | config file"
-      ansible.builtin.lineinfile:
+    - name: "5.1.21 | PATCH | Ensure sshd PermitRootLogin is disabled | Comment out other global PermitRootLogin entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*PermitRootLogin(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*no[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.21 | PATCH | Ensure sshd PermitRootLogin is disabled | Set PermitRootLogin above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
         path: "{{ amzn2027cis_sshd_config_file }}"
-        regexp: '(?i)^\s*PermitRootLogin\s'
-        line: 'PermitRootLogin no'
-        insertbefore: '(?i)^\s*(Include|Match)\s'
-        firstmatch: true
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*PermitRootLogin(?:[ \t]+|[ \t]*=[ \t]*)no[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nPermitRootLogin no\n'
         validate: sshd -t -f %s
       notify: Restart sshd
 
@@ -561,14 +758,28 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*PermitUserEnvironment\s'
-    line: 'PermitUserEnvironment no'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.22 | PATCH | Ensure sshd PermitUserEnvironment is disabled | Comment out other global PermitUserEnvironment entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*PermitUserEnvironment(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*no[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.22 | PATCH | Ensure sshd PermitUserEnvironment is disabled | Set PermitUserEnvironment above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*PermitUserEnvironment(?:[ \t]+|[ \t]*=[ \t]*)no[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nPermitUserEnvironment no\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd
 
 - name: "5.1.23 | PATCH | Ensure sshd UsePAM is enabled"
   when: amzn2027cis_rule_5_1_23
@@ -583,11 +794,25 @@
     - NIST800-53R5_CM-6
     - NIST800-53R5_CM-7
     - NIST800-53R5_IA-5
-  ansible.builtin.lineinfile:
-    path: "{{ amzn2027cis_sshd_config_file }}"
-    regexp: '(?i)^\s*UsePAM\s'
-    line: 'UsePAM yes'
-    insertbefore: '(?i)^\s*(Include|Match)\s'
-    firstmatch: true
-    validate: sshd -t -f %s
-  notify: Restart sshd
+  block:
+    - name: "5.1.23 | PATCH | Ensure sshd UsePAM is enabled | Comment out other global UsePAM entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match\s)|\Z)'
+        regexp: '(?i)^([ \t]*UsePAM(?:[ \t]+|[ \t]*=[ \t]*)(?![ \t]*yes[ \t]*$).*)$'
+        replace: '# \1'
+        validate: sshd -t -f %s
+      loop: "{{ discovered_sshd_config_files }}"
+      notify: Restart sshd
+
+    - name: "5.1.23 | PATCH | Ensure sshd UsePAM is enabled | Set UsePAM above any Include and Match"
+      when: discovered_sshd_config_file.stat.exists
+      ansible.builtin.replace:
+        path: "{{ amzn2027cis_sshd_config_file }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*(?:Include|Match)\s)|\Z)'
+        regexp: '(?i)\A(?![\s\S]*^[ \t]*UsePAM(?:[ \t]+|[ \t]*=[ \t]*)yes[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nUsePAM yes\n'
+        validate: sshd -t -f %s
+      notify: Restart sshd

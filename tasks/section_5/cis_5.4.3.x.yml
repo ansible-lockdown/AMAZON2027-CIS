@@ -15,8 +15,8 @@
     - NIST800-53R5_IA-5
   ansible.builtin.replace:
     path: /etc/shells
-    regexp: nologin
-    replace: ""
+    regexp: '^([ \t]*[^#\s].*nologin.*)$'
+    replace: '# \1'
 
 - name: "5.4.3.2 | PATCH | Ensure default user shell timeout is configured"
   when: amzn2027cis_rule_5_4_3_2
@@ -27,19 +27,55 @@
     - shell
     - rule_5.4.3.2
     - NIST800-53R5_AC-12
-  ansible.builtin.blockinfile:
-    path: "{{ item.path }}"
-    state: "{{ item.state }}"
-    marker: "# {mark} - CIS benchmark - Ansible-lockdown"
-    create: true
-    mode: 'go-wx'
-    block: |
-      TMOUT={{ amzn2027cis_shell_session_timeout }}
-      readonly TMOUT
-      export TMOUT
-  loop:
-    - { path: "{{ amzn2027cis_shell_session_file }}", state: present }
-    - { path: /etc/profile, state: "{{ (amzn2027cis_shell_session_file == '/etc/profile') | ternary('present', 'absent') }}" }
+  block:
+    - name: "5.4.3.2 | AUDIT | Ensure default user shell timeout is configured | Find other files setting TMOUT"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -HPos -- '^[^#\n]*(?<![\w-])TMOUT=\K\d+\b' /etc/profile /etc/bashrc /etc/bash.bashrc /etc/profile.d/*.sh /etc/profile.d/sh.local | awk -F: -v own='{{ amzn2027cis_shell_session_file }}' '$1 != own {print}'
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_tmout_other.rc not in [ 0, 1, 2 ]
+      register: discovered_tmout_other
+
+    - name: "5.4.3.2 | PATCH | Ensure default user shell timeout is configured | Set other TMOUT values above the configured value or 0 to the configured value"
+      when: (item.split(':')[-1] | int == 0) or (item.split(':')[-1] | int > amzn2027cis_shell_session_timeout | int)
+      ansible.builtin.replace:
+        path: "{{ item.split(':')[:-1] | join(':') }}"
+        regexp: '^([^#\n]*(?<![\w-])TMOUT=){{ item.split(":")[-1] }}\b'
+        replace: '\g<1>{{ amzn2027cis_shell_session_timeout }}'
+      loop: "{{ discovered_tmout_other.stdout_lines | unique }}"
+
+    - name: "5.4.3.2 | AUDIT | Ensure default user shell timeout is configured | Warn when other files set TMOUT"
+      when: discovered_tmout_other.stdout_lines | length > 0
+      ansible.builtin.debug:
+        msg:
+          - "Warning!! TMOUT is also set outside {{ amzn2027cis_shell_session_file }}, the benchmark asks for one location"
+          - "Remove or comment out these assignments, and their readonly and export lines"
+          - "{{ discovered_tmout_other.stdout_lines | map('regex_replace', ':[0-9]+$', '') | unique | list }}"
+
+    - name: "5.4.3.2 | AUDIT | Ensure default user shell timeout is configured | Warn count"
+      when: discovered_tmout_other.stdout_lines | length > 0
+      ansible.builtin.import_tasks:
+        file: warning_facts.yml
+      vars:
+        warn_control_id: '5.4.3.2'
+
+    - name: "5.4.3.2 | PATCH | Ensure default user shell timeout is configured | Set TMOUT"
+      ansible.builtin.blockinfile:
+        path: "{{ item.path }}"
+        state: "{{ item.state }}"
+        marker: "# {mark} - CIS benchmark - Ansible-lockdown"
+        create: true
+        mode: 'go-wx'
+        block: |
+          TMOUT={{ amzn2027cis_shell_session_timeout }}
+          readonly TMOUT
+          export TMOUT
+      loop:
+        - { path: "{{ amzn2027cis_shell_session_file }}", state: present }
+        - { path: /etc/profile, state: "{{ (amzn2027cis_shell_session_file == '/etc/profile') | ternary('present', 'absent') }}" }
 
 - name: "5.4.3.3 | PATCH | Ensure default user umask is configured in /etc/login.defs"
   when: amzn2027cis_rule_5_4_3_3
@@ -50,10 +86,18 @@
     - umask
     - NIST800-53R5_CM-6
     - rule_5.4.3.3
-  ansible.builtin.lineinfile:
-    path: /etc/login.defs
-    regexp: '^\s*UMASK\s+'
-    line: "UMASK {{ amzn2027cis_bash_umask }}"
+  block:
+    - name: "5.4.3.3 | PATCH | Ensure default user umask is configured in /etc/login.defs | Raise a weaker UMASK"
+      ansible.builtin.replace:
+        path: /etc/login.defs
+        regexp: '^([ \t]*UMASK[ \t]+)(?!0?[0-7][2367]7[ \t]*$)\S+.*$'
+        replace: '\g<1>{{ amzn2027cis_bash_umask }}'
+
+    - name: "5.4.3.3 | PATCH | Ensure default user umask is configured in /etc/login.defs | Add UMASK when none is set"
+      ansible.builtin.replace:
+        path: /etc/login.defs
+        regexp: '\A(?![\s\S]*^[ \t]*UMASK[ \t]+0?[0-7][2367]7[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\nUMASK {{ amzn2027cis_bash_umask }}\n'
 
 - name: "5.4.3.4 | PATCH | Ensure default user umask is configured"
   when: amzn2027cis_rule_5_4_3_4
@@ -69,7 +113,7 @@
     - name: "5.4.3.4 | AUDIT | Ensure default user umask is configured | Find shell initialization files setting umask"
       ansible.builtin.shell: |
         set -o pipefail
-        grep -lPsi -- '^\h*umask\h+\S' /etc/profile /etc/bashrc /etc/bash.bashrc /etc/profile.d/sh.local /etc/profile.d/*.sh
+        grep -lPsi -- '^[^#\n]*(?<![\w-])umask\h+\S' /etc/profile /etc/bashrc /etc/bash.bashrc /etc/profile.d/sh.local /etc/profile.d/*.sh
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
       changed_when: false
@@ -80,6 +124,6 @@
     - name: "5.4.3.4 | PATCH | Ensure default user umask is configured | Tighten weak umask statements"
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '(?i)^(\s*umask\s+)(?!0?[0-7][2367]7\b)[^\s#;]+'
+        regexp: '(?i)^([^#\n]*?(?<![\w-])umask[ \t]+)(?!(?:0?[0-7][2367]7|u=[rwx]{0,3},g=[rx]{0,2},o=)(?:[\s#;)]|$))(?!-)[^\s#;)]+'
         replace: '\g<1>{{ amzn2027cis_bash_umask }}'
       loop: "{{ discovered_umask_files.stdout_lines }}"

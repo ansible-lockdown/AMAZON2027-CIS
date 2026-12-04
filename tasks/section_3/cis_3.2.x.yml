@@ -33,6 +33,17 @@
       community.general.modprobe:
         name: rds
         state: absent
+      failed_when:
+        - discovered_rds_unload.rc | default(0) != 0
+        - discovered_rds_unload.stderr | default('') is not search('in use')
+      register: discovered_rds_unload
+
+    - name: "3.2.1 | PATCH | Ensure rds kernel module is not available | Reboot required while rds is in use"
+      when:
+        - not system_is_container
+        - discovered_rds_unload.stderr | default('') is search('in use')
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
 
 - name: "3.2.2 | PATCH | Ensure sctp kernel module is not available"
   when: amzn2027cis_rule_3_2_2
@@ -67,6 +78,17 @@
       community.general.modprobe:
         name: sctp
         state: absent
+      failed_when:
+        - discovered_sctp_unload.rc | default(0) != 0
+        - discovered_sctp_unload.stderr | default('') is not search('in use')
+      register: discovered_sctp_unload
+
+    - name: "3.2.2 | PATCH | Ensure sctp kernel module is not available | Reboot required while sctp is in use"
+      when:
+        - not system_is_container
+        - discovered_sctp_unload.stderr | default('') is search('in use')
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
 
 - name: "3.2.3 | PATCH | Ensure can kernel module is not available"
   when: amzn2027cis_rule_3_2_3
@@ -101,3 +123,14 @@
       community.general.modprobe:
         name: can
         state: absent
+      failed_when:
+        - discovered_can_unload.rc | default(0) != 0
+        - discovered_can_unload.stderr | default('') is not search('in use')
+      register: discovered_can_unload
+
+    - name: "3.2.3 | PATCH | Ensure can kernel module is not available | Reboot required while can is in use"
+      when:
+        - not system_is_container
+        - discovered_can_unload.stderr | default('') is search('in use')
+      ansible.builtin.set_fact:
+        change_requires_reboot: true

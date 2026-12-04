@@ -22,7 +22,9 @@
         manager: auto
 
 - name: "4.1.2 | PATCH | Ensure firewalld backend is configured"
-  when: amzn2027cis_rule_4_1_2
+  when:
+    - amzn2027cis_rule_4_1_2
+    - "'firewalld' in ansible_facts['packages']"
   tags:
     - level2-server
     - automated
@@ -36,8 +38,34 @@
     line: FirewallBackend=nftables
   notify: Restart firewalld
 
+- name: "4.1.x | AUDIT | Discover the ports sshd listens on"
+  when:
+    - amzn2027cis_rule_4_1_3 or amzn2027cis_rule_4_1_4 or amzn2027cis_rule_4_1_8
+    - "'openssh-server' in ansible_facts['packages']"
+  tags:
+    - level2-server
+    - automated
+    - manual
+    - audit
+    - firewalld
+    - rule_4.1.3
+    - rule_4.1.4
+    - rule_4.1.8
+  block:
+    - name: "4.1.x | AUDIT | Discover the ports sshd listens on | Get sshd configuration"
+      ansible.builtin.command: sshd -T
+      changed_when: false
+      check_mode: false
+      register: discovered_sshd_effective_config
+
+    - name: "4.1.x | AUDIT | Discover the ports sshd listens on | Ports other than 22"
+      ansible.builtin.set_fact:
+        discovered_sshd_extra_ports: "{{ discovered_sshd_effective_config.stdout_lines | select('match', '^port ') | map('regex_replace', '^port ', '') | reject('equalto', '22') | unique | list }}"
+
 - name: "4.1.3 | PATCH | Ensure firewalld.service is configured"
-  when: amzn2027cis_rule_4_1_3
+  when:
+    - amzn2027cis_rule_4_1_3
+    - "'firewalld' in ansible_facts['packages']"
   tags:
     - level2-server
     - automated
@@ -51,8 +79,66 @@
     enabled: true
     state: started
 
+- name: "4.1.x | AUDIT | Discover whether firewalld is running"
+  when: "'firewalld' in ansible_facts['packages']"
+  tags: always
+  ansible.builtin.command: firewall-cmd --state
+  changed_when: false
+  check_mode: false
+  failed_when: discovered_firewalld_state.rc not in [ 0, 252 ]
+  register: discovered_firewalld_state
+
+- name: "4.1.3 | PATCH | Ensure firewalld.service is configured | Allow the sshd ports in the default zone"
+  when:
+    - amzn2027cis_rule_4_1_3
+    - discovered_firewalld_state.rc | default(1) == 0
+  tags:
+    - level2-server
+    - automated
+    - patch
+    - firewalld
+    - rule_4.1.3
+    - NIST800-53R5_CA-9
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ discovered_sshd_extra_ports | default([]) }}"
+
+- name: "4.1.x | AUDIT | Warn when firewalld is not installed or not running"
+  when:
+    - discovered_firewalld_state.rc | default(1) != 0
+    - amzn2027cis_rule_4_1_4 or amzn2027cis_rule_4_1_5 or amzn2027cis_rule_4_1_6 or amzn2027cis_rule_4_1_7 or
+      amzn2027cis_rule_4_1_8 or amzn2027cis_rule_4_1_10 or amzn2027cis_rule_4_1_11
+  tags:
+    - level2-server
+    - automated
+    - manual
+    - audit
+    - firewalld
+    - rule_4.1.4
+    - rule_4.1.5
+    - rule_4.1.6
+    - rule_4.1.7
+    - rule_4.1.8
+    - rule_4.1.10
+    - rule_4.1.11
+  block:
+    - name: "4.1.x | AUDIT | Warn when firewalld is not installed or not running | Warning"
+      ansible.builtin.debug:
+        msg: "Warning!! firewalld is not installed or not running, so 4.1.4 - 4.1.8, 4.1.10 and 4.1.11 were not applied. Enable 4.1.1 and 4.1.3 or install and start firewalld"
+
+    - name: "4.1.x | AUDIT | Warn when firewalld is not installed or not running | Warning count"
+      ansible.builtin.import_tasks:
+        file: warning_facts.yml
+      vars:
+        warn_control_id: '4.1.x'
+
 - name: "4.1.4 | PATCH | Ensure firewalld active zone target is configured"
-  when: amzn2027cis_rule_4_1_4
+  when:
+    - amzn2027cis_rule_4_1_4
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - automated
@@ -87,6 +173,19 @@
         permanent: true
         immediate: true
         state: enabled
+
+    - name: "4.1.4 | PATCH | Ensure firewalld active zone target is configured | Allow other sshd ports before assigning interfaces to a new zone"
+      when:
+        - amzn2027cis_disruption_high
+        - discovered_firewalld_interface_zones.results | map(attribute='stderr', default='') | select('search', 'no zone') | list | length > 0
+        - discovered_firewalld_current_default_zone.stdout != amzn2027cis_default_zone
+      ansible.posix.firewalld:
+        zone: "{{ amzn2027cis_default_zone }}"
+        port: "{{ item }}/tcp"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ discovered_sshd_extra_ports | default([]) }}"
 
     - name: "4.1.4 | PATCH | Ensure firewalld active zone target is configured | Assign interfaces with no zone to the default zone"
       when:
@@ -131,6 +230,18 @@
         state: enabled
       loop: "{{ discovered_firewalld_zone_targets.stdout_lines }}"
 
+    - name: "4.1.4 | PATCH | Ensure firewalld active zone target is configured | Allow other sshd ports before changing zone target"
+      when:
+        - amzn2027cis_disruption_high
+        - item[0].split(':')[2] | upper == 'ACCEPT'
+      ansible.posix.firewalld:
+        zone: "{{ item[0].split(':')[0] }}"
+        port: "{{ item[1] }}/tcp"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ discovered_firewalld_zone_targets.stdout_lines | product(discovered_sshd_extra_ports | default([])) | list }}"
+
     - name: "4.1.4 | PATCH | Ensure firewalld active zone target is configured | Set permanent zone target"
       when:
         - amzn2027cis_disruption_high
@@ -173,7 +284,9 @@
             warn_control_id: '4.1.4'
 
 - name: "4.1.5 | PATCH | Ensure firewalld loopback traffic is configured"
-  when: amzn2027cis_rule_4_1_5
+  when:
+    - amzn2027cis_rule_4_1_5
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - manual
@@ -189,7 +302,9 @@
     state: enabled
 
 - name: "4.1.6 | PATCH | Ensure firewalld loopback source address traffic is configured"
-  when: amzn2027cis_rule_4_1_6
+  when:
+    - amzn2027cis_rule_4_1_6
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - manual
@@ -208,7 +323,9 @@
     - rule family="ipv6" source address="::1" destination not address="::1" drop
 
 - name: "4.1.7 | AUDIT | Ensure firewalld services and ports are configured"
-  when: amzn2027cis_rule_4_1_7
+  when:
+    - amzn2027cis_rule_4_1_7
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - manual
@@ -241,7 +358,9 @@
         warn_control_id: '4.1.7'
 
 - name: "4.1.8 | PATCH | Ensure firewalld default zone is set to drop"
-  when: amzn2027cis_rule_4_1_8
+  when:
+    - amzn2027cis_rule_4_1_8
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - manual
@@ -266,6 +385,16 @@
         immediate: true
         state: enabled
 
+    - name: "4.1.8 | PATCH | Ensure firewalld default zone is set to drop | Allow other sshd ports in new default zone"
+      when: discovered_firewalld_default_zone.stdout != amzn2027cis_default_zone
+      ansible.posix.firewalld:
+        zone: "{{ amzn2027cis_default_zone }}"
+        port: "{{ item }}/tcp"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ discovered_sshd_extra_ports | default([]) }}"
+
     - name: "4.1.8 | PATCH | Ensure firewalld default zone is set to drop | Set default zone"
       when: discovered_firewalld_default_zone.stdout != amzn2027cis_default_zone
       ansible.builtin.command: firewall-cmd --set-default-zone={{ amzn2027cis_default_zone }}
@@ -285,7 +414,9 @@
             warn_control_id: '4.1.8'
 
 - name: "4.1.9 | PATCH | Ensure conflicting firewall utilities are not in use with firewalld"
-  when: amzn2027cis_rule_4_1_9
+  when:
+    - amzn2027cis_rule_4_1_9
+    - "'firewalld' in ansible_facts['packages']"
   tags:
     - level2-server
     - automated
@@ -302,6 +433,15 @@
         enabled: false
         state: stopped
         masked: true
+      register: discovered_nftables_unit_stop
+
+    - name: "4.1.9 | PATCH | Ensure conflicting firewall utilities are not in use with firewalld | Restart firewalld after stopping nftables.service flushed the ruleset"
+      when:
+        - discovered_firewalld_state.rc | default(1) == 0
+        - (discovered_nftables_unit_stop.status | default({})).ActiveState | default('') == 'active'
+      ansible.builtin.systemd:
+        name: firewalld
+        state: restarted
 
     - name: "4.1.9 | PATCH | Ensure conflicting firewall utilities are not in use with firewalld | Remove conflicting packages"
       ansible.builtin.package:
@@ -312,7 +452,9 @@
       notify: Restart firewalld
 
 - name: "4.1.10 | PATCH | Ensure firewalld logs denied packets"
-  when: amzn2027cis_rule_4_1_10
+  when:
+    - amzn2027cis_rule_4_1_10
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - automated
@@ -334,7 +476,9 @@
       changed_when: true
 
 - name: "4.1.11 | PATCH | Ensure firewalld blocks ICMP timestamp requests and replies"
-  when: amzn2027cis_rule_4_1_11
+  when:
+    - amzn2027cis_rule_4_1_11
+    - discovered_firewalld_state.rc | default(1) == 0
   tags:
     - level2-server
     - automated

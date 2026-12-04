@@ -32,6 +32,7 @@
     owner: root
     group: root
     mode: 'u-x,go-wx'
+  notify: Restart chronyd
 
 - name: "2.3.3 | PATCH | Ensure chrony is not run as the root user"
   when:
@@ -52,12 +53,14 @@
         create: true
         backrefs: true
         mode: 'go-wx'
+      notify: Restart chronyd
 
     - name: "2.3.3 | PATCH | Ensure chrony is not run as the root user | Remove -u root from OPTIONS"
       ansible.builtin.replace:
         path: /etc/sysconfig/chronyd
         regexp: '^(\s*OPTIONS=.*?)\s*-u\s+root\b'
         replace: '\1'
+      notify: Restart chronyd
 
     - name: "2.3.3 | AUDIT | Ensure chrony is not run as the root user | Find user root in /etc/chrony.conf"
       ansible.builtin.find:
@@ -78,4 +81,5 @@
         path: "{{ item }}"
         regexp: '^(\s*user\s+root\b.*)$'
         replace: '# \1'
+      notify: Restart chronyd
       loop: "{{ (discovered_chrony_conf_user_root.files + discovered_chrony_d_user_root.files) | map(attribute='path') | list }}"

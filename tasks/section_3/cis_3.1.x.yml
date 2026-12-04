@@ -22,7 +22,7 @@
     - name: "3.1.1 | AUDIT | Ensure IPv6 status is identified | Message out implementation info"
       when: "'sysctl' in amzn2027cis_ipv6_disable_method"
       ansible.builtin.debug:
-        msg: "Control being set via Handler 'update sysctl' which writes to /etc/sysctl.d/60-disable_ipv6.conf"
+        msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-disable_ipv6.conf"
 
     - name: "3.1.1 | AUDIT | Ensure IPv6 status is identified | Find IPv6 status"
       when: "'kernel' in amzn2027cis_ipv6_disable_method"

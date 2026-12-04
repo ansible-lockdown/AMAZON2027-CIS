@@ -46,6 +46,7 @@
         - discovered_grubby_selinux_disabled.stdout | length > 0
       ansible.builtin.command: grubby --update-kernel ALL --remove-args "selinux=0 enforcing=0"
       changed_when: true
+      notify: Set reboot required
 
     - name: "1.3.1.2 | PATCH | Ensure SELinux is not disabled in bootloader configuration | Remove from default grub"
       when: not system_is_container
@@ -122,6 +123,36 @@
     conf: /etc/selinux/config
     policy: "{{ amzn2027cis_selinux_pol }}"
     state: enforcing
+
+- name: "1.3.1.x | PATCH | Relabel the filesystem when SELinux is enabled from disabled"
+  when:
+    - not amzn2027cis_selinux_disable
+    - not system_is_container
+    - amzn2027cis_rule_1_3_1_3 or amzn2027cis_rule_1_3_1_4 or amzn2027cis_rule_1_3_1_5
+    - ansible_facts['selinux']['status'] | default('') == 'disabled'
+  tags:
+    - level1-server
+    - automated
+    - selinux
+    - patch
+    - rule_1.3.1.3
+    - rule_1.3.1.4
+    - rule_1.3.1.5
+    - NIST800-53R5_AC-3
+  block:
+    - name: "1.3.1.x | PATCH | Relabel the filesystem when SELinux is enabled from disabled | Schedule a relabel at boot"
+      ansible.builtin.file:
+        path: /.autorelabel
+        state: touch
+        owner: root
+        group: root
+        mode: 'u-x,go-rwx'
+        modification_time: preserve
+        access_time: preserve
+
+    - name: "1.3.1.x | PATCH | Relabel the filesystem when SELinux is enabled from disabled | Reboot required"
+      ansible.builtin.set_fact:
+        change_requires_reboot: true
 
 - name: "1.3.1.6 | AUDIT | Ensure no unconfined services exist"
   when:

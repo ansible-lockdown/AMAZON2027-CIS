@@ -30,7 +30,7 @@
       notify: Authselect update
 
     - name: "5.3.3.4.1 | PATCH | Ensure pam_unix does not include nullok | Remove nullok from pam files NOT AuthSelect"
-      when: not amzn2027cis_allow_authselect_updates
+      when: not discovered_pam_authselect_custom
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
         regexp: ^(\s*(?:auth|account|password|session)\s+\S+\s+pam_unix\.so\b.*?)\s+nullok\b(.*)$
@@ -52,7 +52,7 @@
     - rule_5.3.3.4.2
   block:
     - name: "5.3.3.4.2 | PATCH | Ensure pam_unix does not include remember | Remove remember from pam files NOT AuthSelect"
-      when: not amzn2027cis_allow_authselect_updates
+      when: not discovered_pam_authselect_custom
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
         regexp: ^(\s*password\s+\S+\s+pam_unix\.so\b.*?)\s+remember\s*=\s*\S+(.*)$
@@ -62,9 +62,9 @@
         - system
 
     - name: "5.3.3.4.2 | PATCH | Ensure pam_unix does not include remember | Remove remember from pam files AuthSelect"
-      when: amzn2027cis_allow_authselect_updates
+      when: discovered_pam_authselect_custom
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+\S+\s+pam_unix\.so\b.*?)\s+remember\s*=\s*\S+(.*)$
         replace: \1\2
       loop:
@@ -86,24 +86,24 @@
   vars:
     discovered_pam_unix_hash_edits:
       - regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_unix\.so\b.*?\s)(?:md5|bigcrypt|sha256|blowfish|gost_yescrypt|sha512|yescrypt)\b
-        replace: \1{{ amzn2027cis_passwd_hash_algo }}
+        replacement: \1{{ amzn2027cis_passwd_hash_algo }}
       - regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_unix\.so\b)(?!.*\b(?:md5|bigcrypt|sha256|blowfish|gost_yescrypt|sha512|yescrypt)\b)(.*)$
-        replace: \1 {{ amzn2027cis_passwd_hash_algo }}\2
+        replacement: \1 {{ amzn2027cis_passwd_hash_algo }}\2
   block:
     - name: "5.3.3.4.3 | PATCH | Ensure pam_unix includes a strong password hashing algorithm | Set hash algorithm in pam files NOT AuthSelect"
-      when: not amzn2027cis_allow_authselect_updates
+      when: not discovered_pam_authselect_custom
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item.0 }}-auth"
         regexp: "{{ item.1.regexp }}"
-        replace: "{{ item.1.replace }}"
+        replace: "{{ item.1.replacement }}"
       loop: "{{ ['password', 'system'] | product(discovered_pam_unix_hash_edits) | list }}"
 
     - name: "5.3.3.4.3 | PATCH | Ensure pam_unix includes a strong password hashing algorithm | Set hash algorithm in pam files AuthSelect"
-      when: amzn2027cis_allow_authselect_updates
+      when: discovered_pam_authselect_custom
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item.0 }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item.0 }}-auth"
         regexp: "{{ item.1.regexp }}"
-        replace: "{{ item.1.replace }}"
+        replace: "{{ item.1.replacement }}"
       loop: "{{ ['password', 'system'] | product(discovered_pam_unix_hash_edits) | list }}"
       notify: Authselect update
 
@@ -120,7 +120,7 @@
     - NIST800-53R5_IA-5
   block:
     - name: "5.3.3.4.4 | PATCH | Ensure pam_unix includes use_authtok | pam files NOT AuthSelect"
-      when: not amzn2027cis_allow_authselect_updates
+      when: not discovered_pam_authselect_custom
       ansible.builtin.replace:
         path: "/etc/pam.d/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_unix\.so\b)(?!.*\buse_authtok\b)(.*)$
@@ -130,9 +130,9 @@
         - system
 
     - name: "5.3.3.4.4 | PATCH | Ensure pam_unix includes use_authtok | pam files AuthSelect"
-      when: amzn2027cis_allow_authselect_updates
+      when: discovered_pam_authselect_custom
       ansible.builtin.replace:
-        path: "/etc/authselect/custom/{{ amzn2027cis_authselect_custom_profile_name }}/{{ item }}-auth"
+        path: "{{ discovered_pam_auth_dir }}/{{ item }}-auth"
         regexp: ^(\s*password\s+(?:requisite|required|sufficient)\s+pam_unix\.so\b)(?!.*\buse_authtok\b)(.*)$
         replace: \1\2 use_authtok
       loop:
