@@ -1,7 +1,9 @@
 ---
 
 - name: "2.4.1.1 | PATCH | Ensure cron daemon is enabled and active"
-  when: amzn2027cis_rule_2_4_1_1
+  when:
+    - amzn2027cis_rule_2_4_1_1
+    - "'cronie' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -20,7 +22,9 @@
     state: "{{ system_is_container | ternary(omit, 'started') }}"
 
 - name: "2.4.1.2 | PATCH | Ensure access to /etc/crontab is configured"
-  when: amzn2027cis_rule_2_4_1_2
+  when:
+    - amzn2027cis_rule_2_4_1_2
+    - "'cronie' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated

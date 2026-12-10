@@ -42,13 +42,22 @@
     - Restart auditd
 
 - name: POST | AUDITD | Set up auditd user logging exceptions
-  when: amzn2027cis_allow_auditd_uid_user_exclusions
+  when:
+    - amzn2027cis_allow_auditd_uid_user_exclusions
+    - amzn2027cis_auditd_uid_exclude | length > 0
   ansible.builtin.template:
     src: audit/98_auditd_exception.rules.j2
     dest: /etc/audit/rules.d/98_auditd_exceptions.rules
     owner: root
     group: root
     mode: 'u-x,go-rwx'
+  notify: Restart auditd
+
+- name: POST | AUDITD | Set up auditd user logging exceptions | Remove file when exceptions are off
+  when: not amzn2027cis_allow_auditd_uid_user_exclusions or amzn2027cis_auditd_uid_exclude | length == 0
+  ansible.builtin.file:
+    path: /etc/audit/rules.d/98_auditd_exceptions.rules
+    state: absent
   notify: Restart auditd
 
 - name: POST | AUDITD | Flush handlers

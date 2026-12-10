@@ -77,6 +77,11 @@ audit_cmd_timeout: 120000
 # Syver (https://github.com/krameff/syver) is the audit binary - signed and regularly updated
 audit_bin_release_url: "https://github.com/krameff/syver/releases/download/{{ audit_bin_version.release }}/"
 audit_bin_url: "{{ audit_bin_release_url }}syver-linux-"
+# Optional: credentials for audit_bin_url and the signature files when they are served from a mirror that needs
+# basic authentication. Not set by default, so the download is unauthenticated. Set them in host or group vars
+# (use ansible-vault for the password), never in this file.
+# audit_bin_url_username: ""
+# audit_bin_url_password: ""
 
 # Optional: verify the release signature before the binary is downloaded (off by default).
 # When true the role downloads the release SHA256SUMS, its .sig and the signing key from audit_bin_release_url,

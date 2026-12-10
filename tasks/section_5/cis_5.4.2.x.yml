@@ -1,10 +1,7 @@
 ---
 
 - name: "5.4.2.1 | PATCH | Ensure root is the only UID 0 account"
-  when:
-    - amzn2027cis_rule_5_4_2_1
-    - prelim_uid_zero_accounts_except_root.rc
-    - amzn2027cis_disruption_high
+  when: amzn2027cis_rule_5_4_2_1
   tags:
     - level1-server
     - automated
@@ -13,10 +10,36 @@
     - users
     - NIST800-53R5_CM-6
     - rule_5.4.2.1
-  ansible.builtin.command: passwd -l {{ item }}
-  changed_when: false
-  failed_when: false
-  loop: "{{ prelim_uid_zero_accounts_except_root.stdout_lines }}"
+  block:
+    - name: "5.4.2.1 | AUDIT | Ensure root is the only UID 0 account | Discover UID 0 accounts other than root"
+      ansible.builtin.command: awk -F ':' '($3 == 0 && $1 != "root") {print $1}' /etc/passwd
+      changed_when: false
+      check_mode: false
+      register: discovered_uid_zero_accounts_except_root
+
+    - name: "5.4.2.1 | PATCH | Ensure root is the only UID 0 account | Lock other UID 0 accounts"
+      when:
+        - amzn2027cis_disruption_high
+        - discovered_uid_zero_accounts_except_root.stdout_lines | length > 0
+      ansible.builtin.user:
+        name: "{{ item }}"
+        password_lock: true
+        create_home: false
+      loop: "{{ discovered_uid_zero_accounts_except_root.stdout_lines }}"
+
+    - name: "5.4.2.1 | AUDIT | Ensure root is the only UID 0 account | Warn on other UID 0 accounts"
+      when: discovered_uid_zero_accounts_except_root.stdout_lines | length > 0
+      ansible.builtin.debug:
+        msg:
+          - "Warning!! These accounts have UID 0{{ ' and have been locked' if amzn2027cis_disruption_high else '' }}, remove them or assign a new UID"
+          - "{{ discovered_uid_zero_accounts_except_root.stdout_lines }}"
+
+    - name: "5.4.2.1 | AUDIT | Ensure root is the only UID 0 account | Warn count"
+      when: discovered_uid_zero_accounts_except_root.stdout_lines | length > 0
+      ansible.builtin.import_tasks:
+        file: warning_facts.yml
+      vars:
+        warn_control_id: '5.4.2.1'
 
 - name: "5.4.2.2 | PATCH | Ensure root is the only GID 0 account"
   when:
@@ -38,7 +61,7 @@
     - name: "5.4.2.2 | AUDIT | Ensure root is the only GID 0 account | Get members of gid 0"
       ansible.builtin.shell: |
         set -o pipefail
-        awk -F: '($1 !~ /^(sync|shutdown|halt|operator)/ && $4=="0") {print $1}' /etc/passwd | grep -wv 'root'
+        awk -F: '($1 !~ /^(root|sync|shutdown|halt|operator)$/ && $4=="0") {print $1}' /etc/passwd
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
       changed_when: false
@@ -46,15 +69,23 @@
       failed_when: discovered_gid0_members.rc not in [ 0, 1 ]
       register: discovered_gid0_members
 
-    - name: "5.4.2.2 | PATCH | Ensure root is the only GID 0 account | Remove users not root from gid 0"
+    - name: "5.4.2.2 | PATCH | Ensure root is the only GID 0 account | Move users not root out of gid 0"
       when:
         - discovered_gid0_members is defined
         - discovered_gid0_members.stdout | length > 0
-      ansible.builtin.user:
-        name: "{{ item }}"
-        group: root
-        state: absent
-      loop: "{{ discovered_gid0_members.stdout_lines }}"
+      block:
+        - name: "5.4.2.2 | PATCH | Ensure root is the only GID 0 account | Create a group for each user"
+          ansible.builtin.group:
+            name: "{{ item }}"
+            state: present
+          loop: "{{ discovered_gid0_members.stdout_lines }}"
+
+        - name: "5.4.2.2 | PATCH | Ensure root is the only GID 0 account | Move each user to its own primary group"
+          ansible.builtin.user:
+            name: "{{ item }}"
+            group: "{{ item }}"
+            create_home: false
+          loop: "{{ discovered_gid0_members.stdout_lines }}"
 
 - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group"
   when: amzn2027cis_rule_5_4_2_3
@@ -74,7 +105,7 @@
     - name: "5.4.2.3 | AUDIT | Ensure group root is the only GID 0 group | Get groups with gid 0"
       ansible.builtin.shell: |
         set -o pipefail
-        awk -F: '$3=="0"{print $1}' /etc/group | grep -vw 'root'
+        awk -F: '($3=="0" && $1!="root") {print $1}' /etc/group
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
       changed_when: false
@@ -246,23 +277,44 @@
     - rule_5.4.2.6
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
-  ansible.builtin.lineinfile:
-    path: "{{ item }}"
-    regexp: '^\s*umask\s+'
-    line: "umask {{ amzn2027cis_root_umask }}"
-    create: true
-    mode: 'u-x,go-wx'
-  loop:
-    - /root/.bash_profile
-    - /root/.bashrc
+  block:
+    - name: "5.4.2.6 | PATCH | Ensure root user umask is configured | Ensure /root/.bashrc exists"
+      ansible.builtin.file:
+        path: /root/.bashrc
+        state: touch
+        owner: root
+        group: root
+        mode: 'u-x,go-wx'
+        access_time: preserve
+        modification_time: preserve
+
+    - name: "5.4.2.6 | AUDIT | Ensure root user umask is configured | Check for /root/.bash_profile"
+      ansible.builtin.stat:
+        path: /root/.bash_profile
+      register: discovered_root_bash_profile
+
+    - name: "5.4.2.6 | PATCH | Ensure root user umask is configured | Raise weaker umask values"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*umask[ \t]+)(?!0?[0-7][2367]7[ \t]*$)\S+.*$'
+        replace: '\g<1>{{ amzn2027cis_root_umask }}'
+      loop: "{{ ['/root/.bashrc'] + (['/root/.bash_profile'] if discovered_root_bash_profile.stat.exists else []) }}"
+
+    - name: "5.4.2.6 | PATCH | Ensure root user umask is configured | Add umask at the end when none is set"
+      ansible.builtin.replace:
+        path: /root/.bashrc
+        regexp: '\A(?![\s\S]*^[ \t]*umask[ \t]+0?[0-7][2367]7[ \t]*$)([\s\S]*?)\n?\Z'
+        replace: '\1\numask {{ amzn2027cis_root_umask }}\n'
 
 - name: "5.4.2.7 | PATCH | Ensure system accounts do not have a valid login shell"
   when:
     - amzn2027cis_rule_5_4_2_7
-    - "item.id not in prelim_interactive_users | map(attribute='username')"
-    - item.id not in amzn2027cis_system_users_shell
-    - "'root' not in item.id"
     - amzn2027cis_disruption_high
+    - (item.uid | int < prelim_min_int_uid | int) or (item.uid | int == 65534)
+    - item.id not in ['root', 'halt', 'sync', 'shutdown', 'nfsnobody']
+    - item.id not in amzn2027cis_system_users_shell
+    - item.id != amzn2027cis_playbook_user
+    - item.shell is not search('(nologin|false)$')
   tags:
     - level1-server
     - automated
@@ -278,13 +330,28 @@
     shell: /usr/sbin/nologin
     create_home: false
   loop: "{{ prelim_captured_passwd_data }}"
+  register: discovered_system_accounts_set_nologin
+
+- name: "5.4.2.7 | PATCH | Ensure system accounts do not have a valid login shell | Drop accounts set to nologin from the interactive user list"
+  when:
+    - amzn2027cis_rule_5_4_2_7
+    - amzn2027cis_disruption_high
+    - discovered_system_accounts_set_nologin.results | default([]) | selectattr('changed', 'defined') | selectattr('changed') | list | length > 0
+  tags:
+    - level1-server
+    - automated
+    - patch
+    - shadow_suite
+    - rule_5.4.2.7
+  ansible.builtin.set_fact:
+    prelim_interactive_users: "{{ prelim_interactive_users | rejectattr('username', 'in', discovered_system_accounts_set_nologin.results | selectattr('changed', 'defined') | selectattr('changed') | map(attribute='item.id') | list) | list }}"
 
 - name: "5.4.2.8 | PATCH | Ensure accounts without a valid login shell are locked | Lock accounts"
   when:
     - amzn2027cis_rule_5_4_2_8
     - amzn2027cis_disruption_high
-    - "item.id not in prelim_interactive_users | map(attribute='username')"
-    - "'root' not in item.id"
+    - item.id not in prelim_interactive_users | map(attribute='username') | list
+    - item.id != 'root'
   tags:
     - level1-server
     - automated

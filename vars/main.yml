@@ -27,8 +27,8 @@ amzn2027cis_allowed_crypto_policies_modules:
   - 'NO-SHA1'
   - 'NO-SSHCBC'
   - 'NO-SSHETM'
-  - 'NO-SSHWEAKCIPHER'
-  - 'NO-SSHWEAKMAC'
+  - 'NO-SSHWEAKCIPHERS'
+  - 'NO-SSHWEAKMACS'
   - 'NO-WEAKMAC'
 
 # Ability to change the default shell

@@ -10,24 +10,60 @@
     - amzn2027cis_sysctl_update
     - not system_is_container
     - "'procps-ng' in ansible_facts['packages']"
-  ansible.builtin.template:
-    src: "etc/sysctl.d/{{ item }}.j2"
-    dest: "/etc/sysctl.d/{{ item }}"
-    owner: root
-    group: root
-    mode: 'go-rwx'
-  notify:
-    - Reload sysctl
-    - Sysctl flush ipv4 route table
-    - Sysctl flush ipv6 route table
-  loop:
-    - 60-kernel_sysctl.conf
-    - 60-disable_ipv6.conf
-    - 60-netipv4_sysctl.conf
-    - 60-netipv6_sysctl.conf
+  tags: always
+  block:
+    - name: POST | Update sysctl | Check whether the kernel has IPv6
+      ansible.builtin.stat:
+        path: /proc/sys/net/ipv6
+      register: discovered_ipv6_kernel
+
+    - name: POST | Update sysctl | Write sysctl files
+      ansible.builtin.template:
+        src: "etc/sysctl.d/{{ item }}.j2"
+        dest: "/etc/sysctl.d/{{ item }}"
+        owner: root
+        group: root
+        mode: 'go-rwx'
+      notify:
+        - Reload sysctl
+        - Sysctl flush ipv4 route table
+        - Sysctl flush ipv6 route table
+      loop:
+        - 60-kernel_sysctl.conf
+        - 60-disable_ipv6.conf
+        - 60-netipv4_sysctl.conf
+        - 60-netipv6_sysctl.conf
 
 - name: Flush handlers
   ansible.builtin.meta: flush_handlers
+
+- name: POST | Rebuild initrd when its sysctl settings differ from the system
+  when:
+    - amzn2027cis_sysctl_update
+    - not system_is_container
+  tags: always
+  block:
+    - name: POST | Rebuild initrd when its sysctl settings differ from the system | Compare sysctl files
+      ansible.builtin.shell: |
+        set -o pipefail
+        img="/boot/initramfs-$(uname -r).img"
+        [ -f "$img" ] || exit 0
+        listing="$(lsinitrd "$img" 2>/dev/null)"
+        grep -qE ' etc/sysctl(\.conf|\.d/)' <<< "$listing" || exit 0
+        for f in /etc/sysctl.conf /etc/sysctl.d/*.conf; do
+          [ -f "$f" ] && [ ! -L "$f" ] || continue
+          lsinitrd -f "${f#/}" "$img" 2>/dev/null | cmp -s - "$f" || echo "$f"
+        done
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      register: discovered_initrd_sysctl_drift
+
+    - name: POST | Rebuild initrd when its sysctl settings differ from the system | Rebuild
+      when: discovered_initrd_sysctl_drift.stdout | length > 0
+      ansible.builtin.command: dracut --force --regenerate-all
+      changed_when: true
 
 - name: POST | reboot system if changes require it and not skipped
   when: change_requires_reboot

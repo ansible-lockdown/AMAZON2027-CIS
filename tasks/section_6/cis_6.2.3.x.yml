@@ -454,7 +454,7 @@
     - name: "6.2.3.34 | PATCH | Ensure the audit task list is configured | Comment out task,never rules"
       ansible.builtin.replace:
         path: "{{ item.path }}"
-        regexp: '^(\s*-[aA]\s*(task,never|never,task)\b.*)$'
+        regexp: '^([ \t]*-[aA]\s*(task,never|never,task)\b.*)$'
         replace: '# \1'
       loop: "{{ discovered_auditd_task_never.files }}"
       notify:
@@ -515,5 +515,5 @@
     - patch
     - auditd
   ansible.builtin.debug:
-    msg: "Auditd Controls handled in POST using template - updating /etc/auditd/rules.d/99_auditd.rules"
+    msg: "Auditd Controls handled in POST using template - updating /etc/audit/rules.d/99_auditd.rules"
   changed_when: false
