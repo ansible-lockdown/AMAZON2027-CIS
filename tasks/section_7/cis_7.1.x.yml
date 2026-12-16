@@ -218,34 +218,48 @@
     - name: "7.1.11 | AUDIT | Ensure world writable files and directories are secured | Get list of world-writable files"
       ansible.builtin.shell: |
         set -o pipefail
-        df --local -P | awk {'if (NR!=1) print $6'} | xargs -I '{}' find '{}' -xdev -type f -perm -0002
+        findmnt -Dkerno fstype,target | awk '($1 !~ /^[[:space:]]*(nfs|proc|cifs|smb|vfat|iso9660|efivarfs|selinuxfs|ncpfs)/ && $2 !~ /^(\/run|\/tmp|\/var\/tmp)(\/|$)/){print $2}' | while IFS= read -r l_mount; do
+          find "$l_mount" -mount -xdev \( -path "*/containers/storage/*" -o -path "*/containerd/*" -o -path "*/kubelet/*" -o -path "*/docker/*" -o -path "/sys/*" -o -path "/snap/*" -o -path "/boot/efi/*" \) -prune -o -type f -perm -0002 -print 2>/dev/null || true
+        done
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
-      failed_when: false
       changed_when: false
+      failed_when: discovered_world_writable.rc != 0
       check_mode: false
       register: discovered_world_writable
 
     - name: "7.1.11 | PATCH | Ensure world writable files and directories are secured | Adjust world-writable files if they exist (Configurable)"
       when:
-        - discovered_world_writable.stdout_lines is defined
         - discovered_world_writable.stdout_lines | length > 0
         - amzn2027cis_no_world_write_adjust
       ansible.builtin.file:
-        path: '{{ item }}'
+        path: "{{ item }}"
         mode: 'o-w'
-        state: touch
+        state: file
+      failed_when: discovered_world_writable_adjust.state not in ['file', 'absent']
+      register: discovered_world_writable_adjust
       loop: "{{ discovered_world_writable.stdout_lines }}"
 
-    - name: "7.1.11 | PATCH | Ensure world writable files and directories are secured | Adjust world-writable directories add sticky bit"
+    - name: "7.1.11 | AUDIT | Ensure world writable files and directories are secured | Get list of world-writable directories without the sticky bit"
       ansible.builtin.shell: |
         set -o pipefail
-        df --local -P | awk {'if (NR!=1) print $6'} | xargs -I '{}' find '{}' -xdev -type d -perm -o+w ! -perm -1002 2>/dev/null | xargs chmod a+t
+        findmnt -Dkerno fstype,target | awk '($1 !~ /^[[:space:]]*(nfs|proc|cifs|smb|vfat|iso9660|efivarfs|selinuxfs|ncpfs)/ && $2 !~ /^(\/run|\/tmp|\/var\/tmp)(\/|$)/){print $2}' | while IFS= read -r l_mount; do
+          find "$l_mount" -mount -xdev \( -path "*/containers/storage/*" -o -path "*/containerd/*" -o -path "*/kubelet/*" -o -path "*/docker/*" -o -path "/sys/*" -o -path "/snap/*" -o -path "/boot/efi/*" \) -prune -o -type d -perm -0002 ! -perm -1000 -print 2>/dev/null || true
+        done
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
-      failed_when: discovered_set_stickybit.rc not in [ 0, 123 ]
-      changed_when: discovered_set_stickybit.rc == 0
+      changed_when: false
+      failed_when: discovered_stickybit_dirs.rc != 0
+      check_mode: false
+      register: discovered_stickybit_dirs
+
+    - name: "7.1.11 | PATCH | Ensure world writable files and directories are secured | Adjust world-writable directories add sticky bit"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        mode: 'a+t'
+      failed_when: discovered_set_stickybit.state not in ['directory', 'absent']
       register: discovered_set_stickybit
+      loop: "{{ discovered_stickybit_dirs.stdout_lines }}"
 
 - name: "7.1.12 | PATCH | Ensure no files or directories without an owner and a group exist"
   when: amzn2027cis_rule_7_1_12

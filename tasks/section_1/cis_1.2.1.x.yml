@@ -92,6 +92,11 @@
     - rule_1.2.1.3
     - NIST800-53R5_SI-2
   block:
+    - name: "1.2.1.3 | PATCH | Ensure repo_gpgcheck is configured | Update to latest gpg keys"
+      ansible.builtin.package:
+        name: "{{ gpg_key_package }}"
+        state: latest
+
     - name: "1.2.1.3 | PATCH | Ensure repo_gpgcheck is configured | libdnf5 drop-in"
       community.general.ini_file:
         path: /etc/dnf/libdnf5.conf.d/60-cis.conf

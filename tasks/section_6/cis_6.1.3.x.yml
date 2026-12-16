@@ -48,12 +48,14 @@
             owner: root
             group: root
             mode: 'u-x,go-wx'
-          notify: Systemd daemon reload
+          notify:
+            - Systemd daemon reload
+            - Restart chronyd
 
     - name: "6.1.3.1 | AUDIT | Ensure access to all logfiles has been configured | Find log files not at the strictest baseline"
       ansible.builtin.shell: |
         set -o pipefail
-        find /var/log -type f \( -perm /0137 -o ! -user root -o ! -group root \) -exec stat -c '%n|%U|%G' {} + 2>/dev/null || true
+        find -L /var/log -type f \( -perm /0137 -o ! -user root -o ! -group root \) -exec stat -Lc '%n|%U|%G' {} + 2>/dev/null | while IFS='|' read -r n u g; do case "$(readlink -f "$n")" in /var/log/*) ;; *) continue ;; esac; s=$(getent passwd "$u" | cut -d: -f7); l=no; [ -n "$s" ] && grep -qxF "$s" /etc/shells && l=yes; printf '%s|%s|%s|%s|%s\n' "$n" "$u" "$g" "$(id -gn "$u" 2>/dev/null)" "$l"; done || true
       args:
         executable: "{{ amzn2027cis_shell_executable }}"
       changed_when: false
@@ -61,49 +63,35 @@
       check_mode: false
       register: discovered_logfiles
 
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | Login accounting logs 0664"
-      when: item.split('|')[0] is match('/var/log/((u|b|w)tmp|lastlog)')
+    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | Set mode, owner and group per log class"
       ansible.builtin.file:
-        path: "{{ item.split('|')[0] }}"
-        mode: 'ug-x,o-wx'
+        path: "{{ discovered_logfile_path }}"
+        mode: "{{ 'ug-x,o-wx' if discovered_logfile_class == 'login' else 'u-x,go-wx' if discovered_logfile_class in ['readme', 'package', 'cloud'] else 'u-x,g-wx,o-rwx' }}"
+        owner: "{{ 'root' if discovered_logfile_class in ['login', 'journal', 'readme', 'package'] or (discovered_logfile_class == 'cloud' and discovered_logfile_owner not in ['root', 'syslog']) or (discovered_logfile_class == 'service' and discovered_logfile_owner_login_shell == 'yes') else omit }}"
+        group: "{{ 'root' if discovered_logfile_group not in discovered_logfile_groups_ok[discovered_logfile_class] else omit }}"
+      failed_when: discovered_logfile_set.state not in ['file', 'link', 'absent']
+      register: discovered_logfile_set
       loop: "{{ discovered_logfiles.stdout_lines }}"
-
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | systemd journal files 0640"
-      when: item.split('|')[0] is search('\.journal~?$')
-      ansible.builtin.file:
-        path: "{{ item.split('|')[0] }}"
-        mode: 'u-x,g-wx,o-rwx'
-      loop: "{{ discovered_logfiles.stdout_lines }}"
-
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | Package manager and cloud or agent logs 0644"
-      when:
-        - item.split('|')[0] is not match('/var/log/((u|b|w)tmp|lastlog)')
-        - item.split('|')[0] is not search('\.journal~?$')
-        - item.split('|')[0] is match('/var/log/(dnf\.|dnf5\.log|hawkey\.log|yum\.log|cloud-init\.log|localmessages|waagent\.log)')
-      ansible.builtin.file:
-        path: "{{ item.split('|')[0] }}"
-        mode: 'u-x,go-wx'
-      loop: "{{ discovered_logfiles.stdout_lines }}"
-
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | Service account logs 0640"
-      when:
-        - item.split('|')[0] is not match('/var/log/((u|b|w)tmp|lastlog)')
-        - item.split('|')[0] is not search('\.journal~?$')
-        - item.split('|')[0] is not match('/var/log/(dnf\.|dnf5\.log|hawkey\.log|yum\.log|cloud-init\.log|localmessages|waagent\.log)')
-        - item.split('|')[1] not in ['root', 'syslog']
-      ansible.builtin.file:
-        path: "{{ item.split('|')[0] }}"
-        mode: 'u-x,g-wx,o-rwx'
-      loop: "{{ discovered_logfiles.stdout_lines }}"
-
-    - name: "6.1.3.1 | PATCH | Ensure access to all logfiles has been configured | General system logs 0640 root or adm group"
-      when:
-        - item.split('|')[0] is not match('/var/log/((u|b|w)tmp|lastlog)')
-        - item.split('|')[0] is not search('\.journal~?$')
-        - item.split('|')[0] is not match('/var/log/(dnf\.|dnf5\.log|hawkey\.log|yum\.log|cloud-init\.log|localmessages|waagent\.log)')
-        - item.split('|')[1] in ['root', 'syslog']
-      ansible.builtin.file:
-        path: "{{ item.split('|')[0] }}"
-        group: "{{ (item.split('|')[2] in ['root', 'adm']) | ternary(omit, 'root') }}"
-        mode: 'u-x,g-wx,o-rwx'
-      loop: "{{ discovered_logfiles.stdout_lines }}"
+      vars:
+        discovered_logfile_path: "{{ item.split('|')[0] }}"
+        discovered_logfile_name: "{{ item.split('|')[0] | basename }}"
+        discovered_logfile_owner: "{{ item.split('|')[1] }}"
+        discovered_logfile_group: "{{ item.split('|')[2] }}"
+        discovered_logfile_owner_group: "{{ item.split('|')[3] | default('') }}"
+        discovered_logfile_owner_login_shell: "{{ item.split('|')[4] | default('no') }}"
+        discovered_logfile_class: >-
+          {{ 'readme' if discovered_logfile_path == '/var/log/README'
+          else 'login' if discovered_logfile_name is match('((u|b|w)tmp|lastlog)')
+          else 'journal' if discovered_logfile_name is search('[.]journal~?$')
+          else 'package' if discovered_logfile_path is match('/var/log/(apt/|dnf[.]|dnf5[.]log|hawkey[.]log|zypp/|zypper[.]log|yum[.]log)')
+          else 'cloud' if discovered_logfile_name is match('(cloud-init[.]log|localmessages|waagent[.]log)')
+          else 'service' if discovered_logfile_owner not in ['root', 'syslog']
+          else 'general' }}
+        discovered_logfile_groups_ok:
+          readme: ['root']
+          login: ['root', 'utmp']
+          journal: ['root', 'systemd-journal']
+          package: ['root', 'adm']
+          cloud: ['root', 'adm']
+          service: ["{{ discovered_logfile_owner_group }}", 'root', 'adm']
+          general: ['root', 'adm']

@@ -64,9 +64,9 @@ amzn2027cis_level_2: true
 create_benchmark_facts: true
 ansible_facts_path: /etc/ansible/facts.d
 
-## Section 1.6 - Mandatory Access Control
-# This variable governs whether SELinux is disabled or not. If SELinux is NOT DISABLED by setting
-# 'amzn2027cis_selinux_disable' to 'true', the 1.6 subsection will be executed.
+## Section 1.3.1 - Mandatory Access Control
+# This variable governs whether SELinux is disabled or not. When 'amzn2027cis_selinux_disable'
+# is 'false' (SELinux not disabled), the 1.3.1 subsection is executed; 'true' skips it.
 amzn2027cis_selinux_disable: false
 # This variable is used in a preliminary task, handling grub2 paths either in case of
 # UEFI boot('/etc/grub2-efi.cfg') or in case of BIOS legacy-boot('/etc/grub2.cfg').
@@ -86,8 +86,8 @@ skip_reboot: true
 # default value will change to true but won't reboot if not enabled but will error
 change_requires_reboot: false
 
-# A location that can be used as as a temporary location to execute scripts
-# note the drive with need exec permissions used by 1.1.1.5
+# A location that can be used as a temporary location to execute scripts
+# note the drive will need exec permissions used by 1.1.1.5
 amzn2027cis_temp_exec_location: /var
 
 ############################################
@@ -717,7 +717,7 @@ amzn2027cis_bluetooth_service: false
 amzn2027cis_bluetooth_mask: false
 
 ## 3.1 IPv6 requirement toggle
-# This variable governs whether ipv6 is enabled or disabled.
+# Governs 3.1.1 (disable IPv6). The 3.3.2.x IPv6 settings are written whenever the kernel has IPv6, whatever this value.
 amzn2027cis_ipv6_required: true
 
 # 3.1.1 Disable IPv6
@@ -742,7 +742,7 @@ amzn2027cis_flush_ipv6_route: false
 
 # Section 4 vars
 ### Firewall service to install and configure
-# CIS v3.0.0 covers firewalld only. Set to null to skip section 4 (containers do this via vars/is_container.yml)
+# CIS v2.0.0 covers firewalld only. Set to null to skip section 4 (containers do this via vars/is_container.yml)
 amzn2027cis_firewall: firewalld
 
 ## Control 4.1.4 - Ensure firewalld active zone target is configured
@@ -775,11 +775,12 @@ amzn2027cis_firewalld_log_denied: all
 # Absolute path of the sshd config file the role writes. Amazon Linux 2027 sshd_config starts with
 # 'Include /etc/ssh/sshd_config.d/*.conf' and sshd uses the first value read, so the role writes a
 # drop-in that sorts before 10-amazon-hardening.conf and 50-redhat.conf.
-# Set to /etc/ssh/sshd_config to write the main file (drop-in values then take precedence).
+# Set to /etc/ssh/sshd_config to write the main file instead (settings are then inserted above the Include line).
+# Either way, conflicting global values in sshd_config and the other drop-ins are commented out.
 amzn2027cis_sshd_config_file: /etc/ssh/sshd_config.d/00-cis.conf
 
 ## Controls:
-## - 5.1.8  - Ensure SSH access is limited
+## - 5.1.8  - Ensure sshd access is configured
 # This variable, if specified, configures a list of USER name patterns, separated by spaces, to allow SSH
 # access for users whose user name matches one of the patterns. This is done
 # by setting the value of `AllowUsers` option in `/etc/ssh/sshd_config` file.
@@ -1090,7 +1091,7 @@ amzn2027cis_aide_db_recreate: false
 amzn2027cis_aide_db_file: /var/lib/aide/aide.db.gz
 
 ## Control 6.3.2 - Ensure filesystem integrity is regularly checked
-## How the aide schedule is run: timer (CIS v3.0.0 remediation) or cron
+## How the aide schedule is run: timer (CIS v2.0.0 remediation) or cron
 # Both use the schedule and job in amzn2027cis_aide_cron below
 amzn2027cis_aide_scan: timer
 
@@ -1136,7 +1137,7 @@ amzn2027cis_aide_cron:
 amzn2027cis_aide_report_url_syslog_facility: LOG_LOCAL0
 #
 ## Logging
-## CIS v3.0.0 runs journald (6.1.1.x) and rsyslog (6.1.2.x) together: journald forwards to rsyslog
+## CIS v2.0.0 runs journald (6.1.1.x) and rsyslog (6.1.2.x) together: journald forwards to rsyslog
 
 ## Control 6.1.1.4 - Ensure journald log rotation is configured per site policy
 # Current variable configures the max amount of disk space the logs will use(thus, journal files
@@ -1148,7 +1149,9 @@ amzn2027cis_aide_report_url_syslog_facility: LOG_LOCAL0
 amzn2027cis_journald_systemmaxuse: 10M
 ## Control 6.1.1.4 - Ensure journald log rotation is configured per site policy
 # Current variable configures the amount of disk space to keep free for other uses.
-amzn2027cis_journald_systemkeepfree: 100G
+# Specify values in bytes or use K, M, G, T as units. Keep it well below the size of the
+# /var/log/journal file system, or journald deletes the persistent journal to keep it free.
+amzn2027cis_journald_systemkeepfree: 500M
 ## Control 6.1.1.4 - Ensure journald log rotation is configured per site policy
 # This variable configures how much disk space the journal may use up at most.
 # Similar with 'amzn2027cis_journald_systemmaxuse', but related to runtime space.
@@ -1156,7 +1159,8 @@ amzn2027cis_journald_runtimemaxuse: 10M
 ## Control 6.1.1.4 - Ensure journald log rotation is configured per site policy
 # This variable configures the actual amount of disk space to keep free
 # Similar with 'amzn2027cis_journald_systemkeepfree', but related to runtime space.
-amzn2027cis_journald_runtimekeepfree: 100G
+# Specify values in bytes or use K, M, G, T as units. Keep it well below the size of /run.
+amzn2027cis_journald_runtimekeepfree: 50M
 ## Control 6.1.1.4 - Ensure journald log rotation is configured per site policy
 # Current variable governs the settings for log retention(how long the log files will be kept).
 # Thus, it specifies the maximum time to store entries in a single journal
@@ -1167,14 +1171,14 @@ amzn2027cis_journald_runtimekeepfree: 100G
 # ATTENTION: Uncomment the keyword below when values are set!
 amzn2027cis_journald_maxfilesec: 1month
 
-# Control 6.2.3.x - Ensure rsyslog is not configured to receive logs from a remote client
+## Control 6.1.2.7 - Ensure rsyslog is not configured as a log server
 # This variable expresses whether the system is used as a log server or not. If set to:
 #  - 'false', current system will act as a log CLIENT, thus it should NOT receive data from other hosts.
 #  - 'true', current system will act as a log SERVER, enabling centralised log management(by protecting log integrity
 # from local attacks on remote clients)
 amzn2027cis_system_is_log_server: false
 
-## Control 6.1.2.8 | PATCH | Ensure logging is configured
+## Control 6.1.2.8 - Ensure rsyslog logging rules are configured
 # This variable governs if current Ansible role should manage syslog settings
 # in /etc/rsyslog.conf file, namely mail, news and misc(warn, messages)
 amzn2027cis_rsyslog_ansiblemanaged: true
@@ -1262,7 +1266,7 @@ amzn2027cis_rsyslog_logrotate_create: true
 # amzn2027cis_rsyslog_logrotate_rotated_when / _rotatation_keep / _compress / _create.
 amzn2027cis_logrotate_maxage: 90
 
-##  Control 6.2.2.1 - Ensure audit_backlog_limit is sufficient
+## Control 6.2.1.3 - Ensure audit_backlog_limit is configured
 # This variable represents the audit backlog limit, i.e., the maximum number of audit records that the
 # system can buffer in memory, if the audit subsystem is unable to process them in real-time.
 # Buffering in memory is useful in situations, where the audit system is overwhelmed
@@ -1361,7 +1365,7 @@ amzn2027cis_ownership_adjust: true
 # Possible values are `true` and `false`.
 amzn2027cis_suid_sgid_adjust: false
 
-## Control 7.1.11 - Ensure no world writable files exist
+## Control 7.1.11 - Ensure world writable files and directories are secured
 # Allow ansible to adjust world-writable files. False will just display world-writable files, True will remove world-writable.
 amzn2027cis_no_world_write_adjust: true
 

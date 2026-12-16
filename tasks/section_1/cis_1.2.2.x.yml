@@ -15,6 +15,7 @@
       ansible.builtin.package:
         name: "*"
         state: latest
+        update_cache: true
       notify: Set reboot required
 
     - name: "1.2.2.1 | AUDIT | Ensure updates, patches, and additional security software are installed | Check for a newer release"

@@ -22,6 +22,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.1 | AUDIT | Ensure net.ipv4.ip_forward is configured | Find files setting net.ipv4.ip_forward"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]ip_forward[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_ip_forward.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_ip_forward
+
+    - name: "3.3.1.1 | PATCH | Ensure net.ipv4.ip_forward is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]ip_forward[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_ip_forward.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.2 | PATCH | Ensure net.ipv4.conf.all.forwarding is configured"
   when:
     - not amzn2027cis_is_router
@@ -43,6 +62,25 @@
     - name: "3.3.1.2 | PATCH | Ensure net.ipv4.conf.all.forwarding is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.2 | AUDIT | Ensure net.ipv4.conf.all.forwarding is configured | Find files setting net.ipv4.conf.all.forwarding"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]forwarding[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_forwarding.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_forwarding
+
+    - name: "3.3.1.2 | PATCH | Ensure net.ipv4.conf.all.forwarding is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]forwarding[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_forwarding.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.3 | PATCH | Ensure net.ipv4.conf.default.forwarding is configured"
   when:
@@ -66,6 +104,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.3 | AUDIT | Ensure net.ipv4.conf.default.forwarding is configured | Find files setting net.ipv4.conf.default.forwarding"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]forwarding[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_forwarding.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_forwarding
+
+    - name: "3.3.1.3 | PATCH | Ensure net.ipv4.conf.default.forwarding is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]forwarding[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_forwarding.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.4 | PATCH | Ensure net.ipv4.conf.all.send_redirects is configured"
   when:
     - not amzn2027cis_is_router
@@ -87,6 +144,25 @@
     - name: "3.3.1.4 | PATCH | Ensure net.ipv4.conf.all.send_redirects is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.4 | AUDIT | Ensure net.ipv4.conf.all.send_redirects is configured | Find files setting net.ipv4.conf.all.send_redirects"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]send_redirects[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_send_redirects.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_send_redirects
+
+    - name: "3.3.1.4 | PATCH | Ensure net.ipv4.conf.all.send_redirects is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]send_redirects[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_send_redirects.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.5 | PATCH | Ensure net.ipv4.conf.default.send_redirects is configured"
   when:
@@ -110,6 +186,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.5 | AUDIT | Ensure net.ipv4.conf.default.send_redirects is configured | Find files setting net.ipv4.conf.default.send_redirects"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]send_redirects[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_send_redirects.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_send_redirects
+
+    - name: "3.3.1.5 | PATCH | Ensure net.ipv4.conf.default.send_redirects is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]send_redirects[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_send_redirects.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.6 | PATCH | Ensure net.ipv4.icmp_ignore_bogus_error_responses is configured"
   when: amzn2027cis_rule_3_3_1_6
   tags:
@@ -129,6 +224,25 @@
     - name: "3.3.1.6 | PATCH | Ensure net.ipv4.icmp_ignore_bogus_error_responses is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.6 | AUDIT | Ensure net.ipv4.icmp_ignore_bogus_error_responses is configured | Find files setting net.ipv4.icmp_ignore_bogus_error_responses"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]icmp_ignore_bogus_error_responses[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_icmp_ignore_bogus_error_responses.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_icmp_ignore_bogus_error_responses
+
+    - name: "3.3.1.6 | PATCH | Ensure net.ipv4.icmp_ignore_bogus_error_responses is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]icmp_ignore_bogus_error_responses[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_icmp_ignore_bogus_error_responses.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.7 | PATCH | Ensure net.ipv4.icmp_echo_ignore_broadcasts is configured"
   when: amzn2027cis_rule_3_3_1_7
@@ -150,6 +264,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.7 | AUDIT | Ensure net.ipv4.icmp_echo_ignore_broadcasts is configured | Find files setting net.ipv4.icmp_echo_ignore_broadcasts"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]icmp_echo_ignore_broadcasts[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_icmp_echo_ignore_broadcasts.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_icmp_echo_ignore_broadcasts
+
+    - name: "3.3.1.7 | PATCH | Ensure net.ipv4.icmp_echo_ignore_broadcasts is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]icmp_echo_ignore_broadcasts[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_icmp_echo_ignore_broadcasts.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.8 | PATCH | Ensure net.ipv4.conf.all.accept_redirects is configured"
   when: amzn2027cis_rule_3_3_1_8
   tags:
@@ -169,6 +302,25 @@
     - name: "3.3.1.8 | PATCH | Ensure net.ipv4.conf.all.accept_redirects is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.8 | AUDIT | Ensure net.ipv4.conf.all.accept_redirects is configured | Find files setting net.ipv4.conf.all.accept_redirects"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]accept_redirects[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_accept_redirects.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_accept_redirects
+
+    - name: "3.3.1.8 | PATCH | Ensure net.ipv4.conf.all.accept_redirects is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]accept_redirects[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_accept_redirects.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.9 | PATCH | Ensure net.ipv4.conf.default.accept_redirects is configured"
   when: amzn2027cis_rule_3_3_1_9
@@ -190,6 +342,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.9 | AUDIT | Ensure net.ipv4.conf.default.accept_redirects is configured | Find files setting net.ipv4.conf.default.accept_redirects"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]accept_redirects[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_accept_redirects.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_accept_redirects
+
+    - name: "3.3.1.9 | PATCH | Ensure net.ipv4.conf.default.accept_redirects is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]accept_redirects[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_accept_redirects.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.10 | PATCH | Ensure net.ipv4.conf.all.secure_redirects is configured"
   when: amzn2027cis_rule_3_3_1_10
   tags:
@@ -209,6 +380,25 @@
     - name: "3.3.1.10 | PATCH | Ensure net.ipv4.conf.all.secure_redirects is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.10 | AUDIT | Ensure net.ipv4.conf.all.secure_redirects is configured | Find files setting net.ipv4.conf.all.secure_redirects"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]secure_redirects[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_secure_redirects.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_secure_redirects
+
+    - name: "3.3.1.10 | PATCH | Ensure net.ipv4.conf.all.secure_redirects is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]secure_redirects[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_secure_redirects.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.11 | PATCH | Ensure net.ipv4.conf.default.secure_redirects is configured"
   when: amzn2027cis_rule_3_3_1_11
@@ -230,6 +420,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.11 | AUDIT | Ensure net.ipv4.conf.default.secure_redirects is configured | Find files setting net.ipv4.conf.default.secure_redirects"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]secure_redirects[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_secure_redirects.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_secure_redirects
+
+    - name: "3.3.1.11 | PATCH | Ensure net.ipv4.conf.default.secure_redirects is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]secure_redirects[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_secure_redirects.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.12 | PATCH | Ensure net.ipv4.conf.all.rp_filter is configured"
   when: amzn2027cis_rule_3_3_1_12
   tags:
@@ -249,6 +458,25 @@
     - name: "3.3.1.12 | PATCH | Ensure net.ipv4.conf.all.rp_filter is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.12 | AUDIT | Ensure net.ipv4.conf.all.rp_filter is configured | Find files setting net.ipv4.conf.all.rp_filter"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]rp_filter[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_rp_filter.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_rp_filter
+
+    - name: "3.3.1.12 | PATCH | Ensure net.ipv4.conf.all.rp_filter is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]rp_filter[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_rp_filter.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.13 | PATCH | Ensure net.ipv4.conf.default.rp_filter is configured"
   when: amzn2027cis_rule_3_3_1_13
@@ -270,6 +498,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.13 | AUDIT | Ensure net.ipv4.conf.default.rp_filter is configured | Find files setting net.ipv4.conf.default.rp_filter"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]rp_filter[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_rp_filter.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_rp_filter
+
+    - name: "3.3.1.13 | PATCH | Ensure net.ipv4.conf.default.rp_filter is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]rp_filter[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_rp_filter.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.14 | PATCH | Ensure net.ipv4.conf.all.accept_source_route is configured"
   when: amzn2027cis_rule_3_3_1_14
   tags:
@@ -289,6 +536,25 @@
     - name: "3.3.1.14 | PATCH | Ensure net.ipv4.conf.all.accept_source_route is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.14 | AUDIT | Ensure net.ipv4.conf.all.accept_source_route is configured | Find files setting net.ipv4.conf.all.accept_source_route"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]accept_source_route[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_accept_source_route.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_accept_source_route
+
+    - name: "3.3.1.14 | PATCH | Ensure net.ipv4.conf.all.accept_source_route is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]accept_source_route[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_accept_source_route.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.15 | PATCH | Ensure net.ipv4.conf.default.accept_source_route is configured"
   when: amzn2027cis_rule_3_3_1_15
@@ -310,6 +576,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.15 | AUDIT | Ensure net.ipv4.conf.default.accept_source_route is configured | Find files setting net.ipv4.conf.default.accept_source_route"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]accept_source_route[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_accept_source_route.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_accept_source_route
+
+    - name: "3.3.1.15 | PATCH | Ensure net.ipv4.conf.default.accept_source_route is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]accept_source_route[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_accept_source_route.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.16 | PATCH | Ensure net.ipv4.conf.all.log_martians is configured"
   when: amzn2027cis_rule_3_3_1_16
   tags:
@@ -330,6 +615,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.16 | AUDIT | Ensure net.ipv4.conf.all.log_martians is configured | Find files setting net.ipv4.conf.all.log_martians"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]log_martians[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_log_martians.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_log_martians
+
+    - name: "3.3.1.16 | PATCH | Ensure net.ipv4.conf.all.log_martians is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]log_martians[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_log_martians.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.17 | PATCH | Ensure net.ipv4.conf.default.log_martians is configured"
   when: amzn2027cis_rule_3_3_1_17
   tags:
@@ -349,6 +653,25 @@
     - name: "3.3.1.17 | PATCH | Ensure net.ipv4.conf.default.log_martians is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.17 | AUDIT | Ensure net.ipv4.conf.default.log_martians is configured | Find files setting net.ipv4.conf.default.log_martians"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]log_martians[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_log_martians.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_log_martians
+
+    - name: "3.3.1.17 | PATCH | Ensure net.ipv4.conf.default.log_martians is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]log_martians[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_log_martians.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.18 | PATCH | Ensure net.ipv4.tcp_syncookies is configured"
   when: amzn2027cis_rule_3_3_1_18
@@ -371,6 +694,25 @@
     - name: "3.3.1.18 | PATCH | Ensure net.ipv4.tcp_syncookies is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.18 | AUDIT | Ensure net.ipv4.tcp_syncookies is configured | Find files setting net.ipv4.tcp_syncookies"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]tcp_syncookies[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_tcp_syncookies.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_tcp_syncookies
+
+    - name: "3.3.1.18 | PATCH | Ensure net.ipv4.tcp_syncookies is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]tcp_syncookies[ \t]*=[ \t]*(?![ \t]|1[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_tcp_syncookies.stdout_lines }}"
+      notify: Reload sysctl
 
 - name: "3.3.1.19 | PATCH | Ensure net.ipv4.conf.all.route_localnet is configured"
   when: amzn2027cis_rule_3_3_1_19
@@ -395,6 +737,25 @@
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
 
+    - name: "3.3.1.19 | AUDIT | Ensure net.ipv4.conf.all.route_localnet is configured | Find files setting net.ipv4.conf.all.route_localnet"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]all[./]route_localnet[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_all_route_localnet.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_all_route_localnet
+
+    - name: "3.3.1.19 | PATCH | Ensure net.ipv4.conf.all.route_localnet is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]all[./]route_localnet[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_all_route_localnet.stdout_lines }}"
+      notify: Reload sysctl
+
 - name: "3.3.1.20 | PATCH | Ensure net.ipv4.conf.default.route_localnet is configured"
   when: amzn2027cis_rule_3_3_1_20
   tags:
@@ -417,3 +778,22 @@
     - name: "3.3.1.20 | PATCH | Ensure net.ipv4.conf.default.route_localnet is configured | Message out implementation info"
       ansible.builtin.debug:
         msg: "Control being set via post task 'Update sysctl' which writes to /etc/sysctl.d/60-netipv4_sysctl.conf"
+
+    - name: "3.3.1.20 | AUDIT | Ensure net.ipv4.conf.default.route_localnet is configured | Find files setting net.ipv4.conf.default.route_localnet"
+      ansible.builtin.shell: |
+        set -o pipefail
+        grep -Els -- '^[[:space:]]*-?net[./]ipv4[./]conf[./]default[./]route_localnet[[:space:]]*=' /etc/sysctl.conf /etc/sysctl.d/*.conf
+      args:
+        executable: "{{ amzn2027cis_shell_executable }}"
+      changed_when: false
+      check_mode: false
+      failed_when: discovered_sysctl_net_ipv4_conf_default_route_localnet.rc not in [ 0, 1, 2 ]
+      register: discovered_sysctl_net_ipv4_conf_default_route_localnet
+
+    - name: "3.3.1.20 | PATCH | Ensure net.ipv4.conf.default.route_localnet is configured | Comment out conflicting entries"
+      ansible.builtin.replace:
+        path: "{{ item }}"
+        regexp: '^([ \t]*-?net[./]ipv4[./]conf[./]default[./]route_localnet[ \t]*=[ \t]*(?![ \t]|0[ \t]*$).*)$'
+        replace: '# \1'
+      loop: "{{ discovered_sysctl_net_ipv4_conf_default_route_localnet.stdout_lines }}"
+      notify: Reload sysctl

@@ -11,12 +11,22 @@
     - rsyslog
     - NIST800-53R5_CM-6
     - rule_6.1.2.1
-  ansible.builtin.package:
-    name: rsyslog
-    state: present
+  block:
+    - name: "6.1.2.1 | PATCH | Ensure rsyslog is installed | Install rsyslog"
+      ansible.builtin.package:
+        name: rsyslog
+        state: present
+      register: discovered_rsyslog_pkg_added
+
+    - name: "6.1.2.1 | PATCH | Ensure rsyslog is installed | Recapture packages"
+      when: discovered_rsyslog_pkg_added.skipped is not defined
+      ansible.builtin.package_facts:
+        manager: auto
 
 - name: "6.1.2.2 | PATCH | Ensure rsyslog service is enabled and active"
-  when: amzn2027cis_rule_6_1_2_2
+  when:
+    - amzn2027cis_rule_6_1_2_2
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -33,7 +43,9 @@
     state: started
 
 - name: "6.1.2.3 | PATCH | Ensure rsyslog log file creation mode is configured"
-  when: amzn2027cis_rule_6_1_2_3
+  when:
+    - amzn2027cis_rule_6_1_2_3
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -55,7 +67,7 @@
     - name: "6.1.2.3 | PATCH | Ensure rsyslog log file creation mode is configured | Comment out permissive modes in drop-ins"
       ansible.builtin.replace:
         path: "{{ item.path }}"
-        regexp: '^(\s*(\$FileCreateMode\s+|.*\bfileCreateMode\s*=\s*"?)0?([1357][0-7]{2}|[0-7][1235-7][0-7]|[0-7]{2}[1-7])\b.*)$'
+        regexp: '^([ \t]*(\$FileCreateMode\s+|.*\bfileCreateMode\s*=\s*"?)0?([1357][0-7]{2}|[0-7][1235-7][0-7]|[0-7]{2}[1-7])\b.*)$'
         replace: '#\1'
       loop: "{{ discovered_rsyslog_filecreatemode_dropins.files }}"
 
@@ -69,14 +81,14 @@
     - name: "6.1.2.3 | PATCH | Ensure rsyslog log file creation mode is configured | Comment out global fileCreateMode, which rsyslog rejects"
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^(\s*global\(.*\bfileCreateMode\s*=.*)$'
+        regexp: '^([ \t]*global\(.*\bfileCreateMode\s*=.*)$'
         replace: '#\1'
       loop: "{{ ['/etc/rsyslog.conf'] + (discovered_rsyslog_global_filecreatemode.files | map(attribute='path') | list) }}"
 
     - name: "6.1.2.3 | PATCH | Ensure rsyslog log file creation mode is configured | Comment out permissive mode in rsyslog.conf"
       ansible.builtin.replace:
         path: /etc/rsyslog.conf
-        regexp: '^(\s*\$FileCreateMode\s+0?([1357][0-7]{2}|[0-7][1235-7][0-7]|[0-7]{2}[1-7])\b.*)$'
+        regexp: '^([ \t]*\$FileCreateMode\s+0?([1357][0-7]{2}|[0-7][1235-7][0-7]|[0-7]{2}[1-7])\b.*)$'
         replace: '#\1'
 
     - name: "6.1.2.3 | PATCH | Ensure rsyslog log file creation mode is configured | Set mode in drop-in"
@@ -90,7 +102,9 @@
         mode: 'u-x,g-wx,o-rwx'
 
 - name: "6.1.2.4 | PATCH | Ensure access to rsyslog configuration files is configured"
-  when: amzn2027cis_rule_6_1_2_4
+  when:
+    - amzn2027cis_rule_6_1_2_4
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -122,7 +136,9 @@
       loop: "{{ discovered_rsyslog_conf_dropins.files }}"
 
 - name: "6.1.2.5 | PATCH | Ensure access to the /etc/rsyslog.d directory is configured"
-  when: amzn2027cis_rule_6_1_2_5
+  when:
+    - amzn2027cis_rule_6_1_2_5
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -138,7 +154,9 @@
     mode: 'g-w,o-w'
 
 - name: "6.1.2.6 | PATCH | Ensure access to the rsyslog work directory is configured"
-  when: amzn2027cis_rule_6_1_2_6
+  when:
+    - amzn2027cis_rule_6_1_2_6
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -167,7 +185,9 @@
         mode: 'go-rwx'
 
 - name: "6.1.2.7 | PATCH | Ensure rsyslog is not configured as a log server"
-  when: amzn2027cis_rule_6_1_2_7
+  when:
+    - amzn2027cis_rule_6_1_2_7
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -190,7 +210,7 @@
       when: not amzn2027cis_system_is_log_server
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^(\s*module\(load="?(imtcp|imudp|imptcp|imrelp)"?.*)$'
+        regexp: '^([ \t]*module\(load="?(imtcp|imudp|imptcp|imrelp)"?.*)$'
         replace: '#\1'
       notify: Restart rsyslog
       loop: "{{ ['/etc/rsyslog.conf'] + (discovered_rsyslog_logserver_dropins.files | map(attribute='path') | list) }}"
@@ -199,7 +219,7 @@
       when: not amzn2027cis_system_is_log_server
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^(\s*input\(type="?(imtcp|imudp|imptcp|imrelp)"?.*)$'
+        regexp: '^([ \t]*input\(type="?(imtcp|imudp|imptcp|imrelp)"?.*)$'
         replace: '#\1'
       notify: Restart rsyslog
       loop: "{{ ['/etc/rsyslog.conf'] + (discovered_rsyslog_logserver_dropins.files | map(attribute='path') | list) }}"
@@ -208,7 +228,7 @@
       when: not amzn2027cis_system_is_log_server
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^(\s*\$ModLoad\s+(imtcp|imudp|imptcp|imrelp)\b.*)$'
+        regexp: '^([ \t]*\$ModLoad\s+(imtcp|imudp|imptcp|imrelp)\b.*)$'
         replace: '#\1'
       notify: Restart rsyslog
       loop: "{{ ['/etc/rsyslog.conf'] + (discovered_rsyslog_logserver_dropins.files | map(attribute='path') | list) }}"
@@ -217,7 +237,7 @@
       when: not amzn2027cis_system_is_log_server
       ansible.builtin.replace:
         path: "{{ item }}"
-        regexp: '^(\s*\$(InputTCPServerRun|UDPServerRun|InputPTCPServerRun|InputRELPServerRun)\b.*)$'
+        regexp: '^([ \t]*\$(InputTCPServerRun|UDPServerRun|InputPTCPServerRun|InputRELPServerRun)\b.*)$'
         replace: '#\1'
       notify: Restart rsyslog
       loop: "{{ ['/etc/rsyslog.conf'] + (discovered_rsyslog_logserver_dropins.files | map(attribute='path') | list) }}"
@@ -230,13 +250,15 @@
         replace: '\1'
       notify: Restart rsyslog
       loop:
-        - '^#\s*(module\(load="imtcp"\).*)$'
-        - '^#\s*(input\(type="imtcp".*)$'
-        - '^#\s*(\$ModLoad imtcp.*)$'
-        - '^#\s*(\$InputTCPServerRun.*)$'
+        - '^#[ \t]*(module\(load="imtcp"\).*)$'
+        - '^#[ \t]*(input\(type="imtcp".*)$'
+        - '^#[ \t]*(\$ModLoad imtcp.*)$'
+        - '^#[ \t]*(\$InputTCPServerRun.*)$'
 
 - name: "6.1.2.8 | PATCH | Ensure rsyslog logging rules are configured"
-  when: amzn2027cis_rule_6_1_2_8
+  when:
+    - amzn2027cis_rule_6_1_2_8
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - manual
@@ -343,6 +365,7 @@
   when:
     - amzn2027cis_rule_6_1_2_9
     - amzn2027cis_remote_log_server
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level1-server
     - manual
@@ -385,6 +408,7 @@
     - amzn2027cis_rule_6_1_2_11
     - amzn2027cis_remote_log_server
     - amzn2027cis_remote_log_tls
+    - "'rsyslog' in ansible_facts['packages']"
   tags:
     - level2-server
     - automated

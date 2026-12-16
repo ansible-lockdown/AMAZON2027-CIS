@@ -24,7 +24,7 @@
       ansible.builtin.debug:
         msg: "Warning!! {{ required_mount }} is not mounted on a separate partition"
 
-    - name: "1.1.2.3.1 | AUDIT | Ensure separate partition exists for /home | Present"
+    - name: "1.1.2.3.1 | AUDIT | Ensure separate partition exists for /home | Absent | warning count"
       when: discovered_home_mount.rc == 1
       ansible.builtin.import_tasks:
         file: warning_facts.yml
@@ -43,14 +43,14 @@
     - rule_1.1.2.3.2
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
-  vars:
-    mount_point: "/home"
-    required_option: nodev
   notify: &mount_option_notify
     - "Remount {{ mount_point }}"
   ansible.builtin.set_fact: &mount_option_set_fact
     prelim_mount_point_fs_and_options: |
       {{ prelim_mount_point_fs_and_options | combine({mount_point: {'options': (prelim_mount_point_fs_and_options[mount_point]['options'] + [required_option])}}, recursive=True) }}
+  vars:
+    mount_point: "/home"
+    required_option: nodev
   changed_when: &mount_option_changed_when
     - required_option not in prelim_mount_point_fs_and_options[mount_point]['original_options']
 
@@ -66,10 +66,10 @@
     - rule_1.1.2.3.3
     - NIST800-53R5_AC-3
     - NIST800-53R5_MP-2
-  vars:
-    mount_point: "/home"
-    required_option: nosuid
   notify: *mount_option_notify
   ansible.builtin.set_fact:
     <<: *mount_option_set_fact
+  vars:
+    mount_point: "/home"
+    required_option: nosuid
   changed_when: *mount_option_changed_when

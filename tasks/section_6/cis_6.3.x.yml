@@ -124,8 +124,26 @@
     - NIST800-53R5_SI-7
     - rule_6.3.2
   block:
-    - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | cron"
+    - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | cron | Install cronie"
       when: amzn2027cis_aide_scan == "cron"
+      ansible.builtin.package:
+        name: cronie
+        state: present
+
+    - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | cron | Start crond"
+      when:
+        - amzn2027cis_aide_scan == "cron"
+        - not system_is_container
+        - not ansible_check_mode or 'cronie' in ansible_facts['packages']
+      ansible.builtin.systemd:
+        name: crond
+        enabled: true
+        state: started
+
+    - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | cron"
+      when:
+        - amzn2027cis_aide_scan == "cron"
+        - not ansible_check_mode or 'cronie' in ansible_facts['packages']
       ansible.builtin.cron:
         name: Run AIDE integrity check
         cron_file: "{{ amzn2027cis_aide_cron['cron_file'] }}"
@@ -151,7 +169,9 @@
       register: discovered_aidecheck_units
 
     - name: "6.3.2 | PATCH | Ensure filesystem integrity is regularly checked | enable timer"
-      when: amzn2027cis_aide_scan == "timer"
+      when:
+        - amzn2027cis_aide_scan == "timer"
+        - not ansible_check_mode or discovered_aidecheck_units is not changed
       ansible.builtin.systemd:
         name: aidecheck.timer
         daemon_reload: "{{ discovered_aidecheck_units is changed }}"
@@ -163,6 +183,7 @@
     - amzn2027cis_config_aide
     - amzn2027cis_rule_6_3_3
     - not system_is_ec2
+    - "'aide' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated
@@ -180,15 +201,12 @@
       /usr/bin/augenrules p+i+n+u+g+s+b+acl+xattrs+sha512
       /usr/bin/aureport p+i+n+u+g+s+b+acl+xattrs+sha512
       /usr/bin/ausearch p+i+n+u+g+s+b+acl+xattrs+sha512
-  failed_when:
-    - not ansible_check_mode
-    - discovered_aide_file_integrity_check.failed
-  register: discovered_aide_file_integrity_check
 
 - name: "6.3.4 | PATCH | Ensure report_url is configured"
   when:
     - amzn2027cis_config_aide
     - amzn2027cis_rule_6_3_4
+    - "'aide' in ansible_facts['packages']"
   tags:
     - level1-server
     - automated

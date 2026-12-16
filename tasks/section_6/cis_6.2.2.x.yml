@@ -70,10 +70,18 @@
   when:
     - amzn2027cis_auditd_extra_conf.keys() | length > 0
     - amzn2027cis_auditd_extra_conf_usage
+    - amzn2027cis_rule_6_2_2_1 or amzn2027cis_rule_6_2_2_2 or amzn2027cis_rule_6_2_2_3 or amzn2027cis_rule_6_2_2_4
+    - not system_is_container
+    - "'audit' in ansible_facts['packages'] or (amzn2027cis_rule_6_2_1_1 and not ansible_check_mode)"
   tags:
     - level2-server
+    - automated
     - patch
     - auditd
+    - rule_6.2.2.1
+    - rule_6.2.2.2
+    - rule_6.2.2.3
+    - rule_6.2.2.4
     - NIST800-53R5_AU-2
     - NIST800-53R5_AU-8
     - NIST800-53R5_AU-12
